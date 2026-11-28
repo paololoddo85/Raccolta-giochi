@@ -55,7 +55,11 @@
 .regole strong { color: var(--luce); font-weight: 600; }
 
 .setup-form { background: var(--platea); border: 1px solid var(--filo); border-radius: var(--r-medio); padding: 24px; display: grid; gap: 22px; }
-.segmented-3 { grid-template-columns: repeat(3, 1fr); }
+.segmented-2 { grid-template-columns: repeat(2, 1fr); }
+/* Modalità (a squadre / ognuno per sé): stesso aspetto dei pulsanti del numero */
+.opzione-btn { min-height: 48px; background: transparent; border: 0; border-left: 1px solid var(--filo); font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--fumo); }
+.opzione-btn:first-child { border-left: 0; }
+.opzione-btn.is-active { background: var(--accento); color: var(--su-accento); }
 .names-grid { display: grid; gap: 10px; }
 @media (min-width: 480px) { .names-grid { grid-template-columns: 1fr 1fr; } }
 .two-cols { display: grid; gap: 22px; }
@@ -175,6 +179,10 @@
 .scelta:active { transform: translateY(1px); }
 .scelta-tenue { border-color: var(--filo); background: transparent; }
 .scelta-tenue span { color: var(--fumo); }
+.scelta.is-scelto { border-color: var(--accento-chiaro); background: var(--accento); color: var(--su-accento); }
+.scelta.is-scelto span { color: var(--su-accento); }
+.etichetta-scelta { margin: 6px 0 0; font-size: 16px; color: var(--fumo); }
+.etichetta-scelta span { font-family: var(--display); font-weight: 900; font-size: 22px; color: var(--accento-chiaro); margin-left: 4px; }
 .esito { display: grid; gap: 16px; padding: 18px; border-radius: var(--r-medio); background: var(--platea); border: 1px solid var(--filo); }
 .esito-testo { margin: 0; font-size: 18px; }
 .esito-testo strong { font-family: var(--display); font-weight: 900; font-size: 30px; color: var(--ok); margin-right: 4px; }
