@@ -7,7 +7,7 @@
  * Un turno passa per quattro fasi (stato.fase):
  *   consegna  "passa il telefono a chi canta"
  *   segreto   chi canta vede il brano (e può ripassarlo in cuffia)
- *   canta     timer: si canticchia, la squadra indovina, aiuti a −1
+ *   canta     timer: si canticchia, la squadra indovina, aiuti a −1 (solo a squadre)
  *   svela     brano svelato con l'anteprima; punti, eventuale furto, esito
  */
 (function () {
@@ -40,7 +40,7 @@
         cambiato: false,      // "cambia brano" già usato in questo turno
         aiuti: { anno: false, lettera: false },
         rimasti: 45,
-        esito: null,          // { tipo: titolo|artista|niente|parola|solitaria, ladro: indice|null, canzone, artista, penalita }
+        esito: null,          // { tipo: titolo|artista|niente|parola|solitaria, ladro: indice|null, canzone, artista }
         svelaMotivo: null,    // indovinato | tempo | parola
         annulla: null,        // istantanea di prima dei punti, per "Annulla ultimo turno"
         usati: [],            // chiavi dei brani già usciti in questa partita
@@ -555,6 +555,8 @@
     });
 
     function disegnaAiuti() {
+        // Ognuno per sé non ha aiuti: il blocco si vede solo a squadre
+        $('blocco-aiuti').classList.toggle('hidden', soloModo());
         const b = stato.brano;
         document.querySelectorAll('.aiuto').forEach(p => {
             const usato = stato.aiuti[p.dataset.aiuto];
@@ -569,13 +571,10 @@
 
     document.querySelectorAll('.aiuto').forEach(p => p.addEventListener('click', () => {
         const tipo = p.dataset.aiuto;
-        if (stato.fase !== 'canta' || stato.aiuti[tipo]) return;
+        if (stato.fase !== 'canta' || soloModo() || stato.aiuti[tipo]) return;
         stato.aiuti[tipo] = true;
-        // Ognuno per sé: il costo si addebita a chi indovina, quando si sa chi è (vedi confermaSolitaria)
-        if (!soloModo()) {
-            const s = squadraDiTurno();
-            s.punti = Math.max(0, s.punti - COSTO_AIUTO);
-        }
+        const s = squadraDiTurno();
+        s.punti = Math.max(0, s.punti - COSTO_AIUTO);
         RG.suoni.effetto('moneta');
         disegnaAiuti();
         disegnaPunteggi();
@@ -725,7 +724,6 @@
 
     // Assegna i punti del turno: +1 a ogni giocatore che ha indovinato il titolo, +1 a ogni giocatore che ha
     // indovinato l'artista (un giocatore può prendere entrambi), +1 a chi canticchia se il titolo è indovinato (una sola volta).
-    // Gli aiuti usati costano −1 ciascuno a ogni giocatore che ha indovinato qualcosa, una volta sola, senza scendere sotto zero.
     function confermaSolitaria() {
         if (stato.esito || scelteSolo.canzone === undefined || scelteSolo.artista === undefined) return;
         const canzone = [...scelteSolo.canzone];
@@ -734,12 +732,8 @@
         canzone.forEach(i => { stato.squadre[i].punti += PUNTI_SOLITARIA.titolo; });
         if (canzone.length) squadraDiTurno().punti += PUNTI_SOLITARIA.canticchia;
         artista.forEach(i => { stato.squadre[i].punti += PUNTI_SOLITARIA.artista; });
-        const aiuti = (stato.aiuti.anno ? 1 : 0) + (stato.aiuti.lettera ? 1 : 0);
         const beneficiari = [...new Set([...canzone, ...artista])];
-        if (aiuti) {
-            beneficiari.forEach(i => { stato.squadre[i].punti = Math.max(0, stato.squadre[i].punti - aiuti); });
-        }
-        stato.esito = { tipo: 'solitaria', canzone, artista, penalita: aiuti };
+        stato.esito = { tipo: 'solitaria', canzone, artista };
         RG.suoni.effetto(beneficiari.length ? 'successo' : 'errore');
         concludi();
     }
@@ -751,7 +745,6 @@
         e.canzone.forEach(i => righe.push(`<strong>+${PUNTI_SOLITARIA.titolo}</strong> a ${RG.esc(stato.squadre[i].nome)}: titolo indovinato.`));
         if (e.canzone.length) righe.push(`<strong>+${PUNTI_SOLITARIA.canticchia}</strong> a ${RG.esc(squadraDiTurno().nome)}: chi canticchia.`);
         e.artista.forEach(i => righe.push(`<strong>+${PUNTI_SOLITARIA.artista}</strong> a ${RG.esc(stato.squadre[i].nome)}: artista indovinato.`));
-        if (e.penalita && (e.canzone.length || e.artista.length)) righe.push(`−${e.penalita} a ciascuno di chi ha indovinato, per gli aiuti usati.`);
         return righe.length ? righe.join('<br>') : 'Nessuno ha indovinato: nessun punto.';
     }
 
@@ -914,7 +907,6 @@
             const lista = v => [...new Set((Array.isArray(v) ? v : [v]).filter(i => Number.isInteger(i) && i >= 0 && i < squadre))];
             out.canzone = lista(e.canzone);
             out.artista = lista(e.artista);
-            out.penalita = Number.isInteger(e.penalita) && e.penalita > 0 ? Math.min(e.penalita, 2) : 0;
         }
         return out;
     }
