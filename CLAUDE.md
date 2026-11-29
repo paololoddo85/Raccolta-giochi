@@ -182,10 +182,10 @@ invece la schermata iniziale con il riquadro "Partita in corso" (Riprendi / Scar
   e a ogni secondo del timer. Ricaricando durante il canto si torna al canto con lo stesso brano e il tempo **fermo**
   ("Riprendi il tempo"). "Annulla" torna alla scelta dei punti del turno precedente: dall'esito, nella premiazione o
   all'inizio del turno dopo, finché non parte il tempo. Punti: titolo +2, solo artista +1, furto +1 (una squadra
-  avversaria, una risposta), aiuti anno e prima lettera −1 ciascuno (mai sotto zero), chi dice una parola perde il turno.
+  avversaria, una risposta), aiuti anno e prima lettera −1 ciascuno a squadre (mai sotto zero; in "Ognuno per sé" non ci sono aiuti), chi dice una parola perde il turno.
   Modalità **"Ognuno per sé"** (`modo: 'solitaria'`, fino a 6 giocatori, niente furto): chi canticchia non indovina;
   titolo +1 e artista +1, a chiunque li indovini (anche a più persone, anche la stessa per entrambi, senza esclusioni),
-  chi canticchia +1 una sola volta se il titolo è indovinato. Gli aiuti usati costano −1 ciascuno a ogni giocatore che ha indovinato qualcosa, una volta sola.
+  chi canticchia +1 una sola volta se il titolo è indovinato.
   I salvataggi senza `modo` sono a squadre.
   **Funziona anche offline** con i brani inclusi (niente `data-solo-online`): con internet arrivano anche brani da iTunes
   e allo svelamento si ascolta l'anteprima (per i brani inclusi viene cercata su iTunes al momento). Gli indirizzi
