@@ -61,12 +61,12 @@ const MODO = process.argv[2] || 'online'; // online | offline
       ok(await page.isDisabled('#solo-conferma'), 'ognuno per sé: "Assegna" bloccato finché non si sceglie');
       await page.screenshot({ path: SHOTS + 'ritornello-offline-3-solitaria.png', fullPage: true });
       await page.click('[data-solo="canzone"][data-chi="1"]');
-      ok(await page.locator('#solo-artista [data-chi="1"]').count() === 0, 'ognuno per sé: chi ha la canzone non può avere anche l\'artista');
+      ok(await page.locator('#solo-artista [data-chi="1"]').count() === 1, 'ognuno per sé: chi ha il titolo può indovinare anche l\'artista');
       await page.click('[data-solo="artista"][data-chi="2"]');
       await page.click('#solo-conferma');
-      // canzone 2 − 1 aiuto = 1 a Giulia (chi indovina), +1 a chi canticchia, +1 a chi indovina l'artista
-      ok((await st()).squadre.map(s => s.punti).join() === '1,1,1', 'ognuno per sé: +1 a chi canticchia, la canzone e l\'artista ai rispettivi giocatori, −1 per l\'aiuto');
-      ok((await page.textContent('#esito-testo')).includes('−1 a chi ha indovinato'), 'ognuno per sé: l\'esito spiega i punti e l\'aiuto');
+      // titolo +1 a Giulia, artista +1 a Marco, +1 a chi canticchia; −1 per l'aiuto a chi ha indovinato (Giulia e Marco)
+      ok((await st()).squadre.map(s => s.punti).join() === '1,0,0', 'ognuno per sé: +1 a chi canticchia, la canzone e l\'artista ai rispettivi giocatori, −1 per l\'aiuto');
+      ok((await page.textContent('#esito-testo')).includes('−1 a ciascuno di chi ha indovinato'), 'ognuno per sé: l\'esito spiega i punti e l\'aiuto');
       await page.click('#prossimo');
       ok((await st()).turnoDi === 1, 'ognuno per sé: il turno passa al giocatore dopo');
 
@@ -81,10 +81,11 @@ const MODO = process.argv[2] || 'online'; // online | offline
       await page.click('[data-solo="canzone"][data-chi="1"]');
       await page.click('[data-solo="canzone"][data-chi="2"]');
       await page.click('[data-solo="artista"][data-chi="3"]');
-      ok(await page.locator('#solo-canzone .is-scelto').count() === 2, 'ognuno per sé: più persone possono indovinare la canzone');
+      await page.click('[data-solo="artista"][data-chi="1"]');
+      ok(await page.locator('#solo-canzone .is-scelto').count() === 2, 'ognuno per sé: più persone possono indovinare il titolo');
       await page.click('#solo-conferma');
-      // chi canticchia (0) +1 una sola volta, due a +2, uno all'artista +1
-      ok((await st()).squadre.map(s => s.punti).join() === '1,2,2,1', 'ognuno per sé: più canzoni e artisti nello stesso turno, +1 a chi canticchia una volta sola');
+      // chi canticchia (0) +1 una volta sola; titolo a 1 e 2; artista a 1 e 3: il giocatore 1 prende entrambi (+2)
+      ok((await st()).squadre.map(s => s.punti).join() === '1,2,1,1', 'ognuno per sé: si può indovinare titolo e artista insieme, senza esclusioni; +1 a chi canticchia una volta sola');
       ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
       ok(errori.length === 0, 'nessun errore in console' + (errori.length ? ':\n' + errori.join('\n') : ''));
       return;

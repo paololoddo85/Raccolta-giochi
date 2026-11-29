@@ -18,8 +18,8 @@
     const NOMI_PREDEFINITI = ['Squadra A', 'Squadra B', 'Squadra C', 'Squadra D'];
     const GIOCATORI_PREDEFINITI = ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5', 'Giocatore 6'];
     const PUNTI = { titolo: 2, artista: 1, furto: 1 };
-    // Ognuno per sé: chi indovina la canzone +2, l'artista +1; se la canzone è indovinata, chi canticchia +1
-    const PUNTI_SOLITARIA = { titolo: 2, artista: 1, canticchia: 1 };
+    // Ognuno per sé: titolo +1 e artista +1, indovinabili da chiunque e insieme; se il titolo è indovinato, chi canticchia +1
+    const PUNTI_SOLITARIA = { titolo: 1, artista: 1, canticchia: 1 };
     const MAX_SQUADRE = 4;        // a squadre
     const MAX_GIOCATORI = 6;      // ognuno per sé
     const COSTO_AIUTO = 1;
@@ -687,17 +687,16 @@
     }
 
     /* ---------- Ognuno per sé: chi ha indovinato ---------- */
-    // Chi canticchia non può indovinare. Più giocatori possono indovinare la canzone e più l'artista;
-    // chi ha la canzone non prende anche l'artista. scelteSolo.canzone / .artista sono liste di indici (undefined = da scegliere).
+    // Chi canticchia non può indovinare. Ognuno può indovinare il titolo, l'artista, o entrambi, senza esclusioni.
+    // scelteSolo.canzone / .artista sono liste di indici (undefined = da scegliere).
     function disegnaSceltaSolo() {
         const altri = stato.squadre.map((q, i) => ({ q, i })).filter(({ i }) => i !== stato.turnoDi);
-        const bottoni = (campo, punti, esclusi) => altri
-            .filter(({ i }) => !esclusi.includes(i))
+        const bottoni = (campo, punti) => altri
             .map(({ q, i }) => `<button type="button" class="scelta${(scelteSolo[campo] || []).includes(i) ? ' is-scelto' : ''}" data-solo="${campo}" data-chi="${i}"><strong>${RG.esc(q.nome)}</strong><span>+${punti}</span></button>`)
             .join('') +
             `<button type="button" class="scelta scelta-tenue${scelteSolo[campo] && scelteSolo[campo].length === 0 ? ' is-scelto' : ''}" data-solo="${campo}" data-chi=""><strong>Nessuno</strong><span>0</span></button>`;
-        $('solo-canzone').innerHTML = bottoni('canzone', PUNTI_SOLITARIA.titolo, []);
-        $('solo-artista').innerHTML = bottoni('artista', PUNTI_SOLITARIA.artista, scelteSolo.canzone || []);
+        $('solo-canzone').innerHTML = bottoni('canzone', PUNTI_SOLITARIA.titolo);
+        $('solo-artista').innerHTML = bottoni('artista', PUNTI_SOLITARIA.artista);
         $('solo-conferma').disabled = scelteSolo.canzone === undefined || scelteSolo.artista === undefined;
     }
 
@@ -710,19 +709,14 @@
         } else {
             const chi = Number(p.dataset.chi);
             const attuali = scelteSolo[campo] || [];
-            const nuovi = attuali.includes(chi) ? attuali.filter(i => i !== chi) : [...attuali, chi];
-            scelteSolo[campo] = nuovi;
-            // chi ha la canzone non prende anche l'artista nello stesso turno
-            if (campo === 'canzone' && nuovi.includes(chi) && scelteSolo.artista) {
-                scelteSolo.artista = scelteSolo.artista.filter(i => i !== chi);
-            }
+            scelteSolo[campo] = attuali.includes(chi) ? attuali.filter(i => i !== chi) : [...attuali, chi];
         }
         disegnaSceltaSolo();
     });
 
-    // Assegna i punti del turno: la canzone (+2) a chi l'ha indovinata, +1 a chi canticchia (una sola volta),
-    // l'artista (+1) a chi l'ha indovinato. Gli aiuti usati costano −1 ciascuno a ciascuno di chi indovina
-    // (della canzone, o dell'artista se la canzone nessuno) e non scendono sotto zero.
+    // Assegna i punti del turno: +1 a ogni giocatore che ha indovinato il titolo, +1 a ogni giocatore che ha
+    // indovinato l'artista (un giocatore può prendere entrambi), +1 a chi canticchia se il titolo è indovinato (una sola volta).
+    // Gli aiuti usati costano −1 ciascuno a ogni giocatore che ha indovinato qualcosa, una volta sola, senza scendere sotto zero.
     function confermaSolitaria() {
         if (stato.esito || scelteSolo.canzone === undefined || scelteSolo.artista === undefined) return;
         const canzone = [...scelteSolo.canzone];
@@ -732,7 +726,7 @@
         if (canzone.length) squadraDiTurno().punti += PUNTI_SOLITARIA.canticchia;
         artista.forEach(i => { stato.squadre[i].punti += PUNTI_SOLITARIA.artista; });
         const aiuti = (stato.aiuti.anno ? 1 : 0) + (stato.aiuti.lettera ? 1 : 0);
-        const beneficiari = canzone.length ? canzone : artista;
+        const beneficiari = [...new Set([...canzone, ...artista])];
         if (aiuti) {
             beneficiari.forEach(i => { stato.squadre[i].punti = Math.max(0, stato.squadre[i].punti - aiuti); });
         }
@@ -745,10 +739,10 @@
 
     function testoSolitaria(e) {
         const righe = [];
-        e.canzone.forEach(i => righe.push(`<strong>+${PUNTI_SOLITARIA.titolo}</strong> a ${RG.esc(stato.squadre[i].nome)}: canzone indovinata.`));
+        e.canzone.forEach(i => righe.push(`<strong>+${PUNTI_SOLITARIA.titolo}</strong> a ${RG.esc(stato.squadre[i].nome)}: titolo indovinato.`));
         if (e.canzone.length) righe.push(`<strong>+${PUNTI_SOLITARIA.canticchia}</strong> a ${RG.esc(squadraDiTurno().nome)}: chi canticchia.`);
         e.artista.forEach(i => righe.push(`<strong>+${PUNTI_SOLITARIA.artista}</strong> a ${RG.esc(stato.squadre[i].nome)}: artista indovinato.`));
-        if (e.penalita && (e.canzone.length || e.artista.length)) righe.push(`−${e.penalita} a chi ha indovinato, per gli aiuti usati.`);
+        if (e.penalita && (e.canzone.length || e.artista.length)) righe.push(`−${e.penalita} a ciascuno di chi ha indovinato, per gli aiuti usati.`);
         return righe.length ? righe.join('<br>') : 'Nessuno ha indovinato: nessun punto.';
     }
 
