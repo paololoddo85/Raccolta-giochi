@@ -16,13 +16,19 @@
     const ARCHIVIO = RG.archivio.spazio('ritornello');
     const DATI = window.RITORNELLO_RICERCHE;
     const NOMI_PREDEFINITI = ['Squadra A', 'Squadra B', 'Squadra C', 'Squadra D'];
+    const GIOCATORI_PREDEFINITI = ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5', 'Giocatore 6'];
     const PUNTI = { titolo: 2, artista: 1, furto: 1 };
+    // Ognuno per sé: chi indovina la canzone +2, l'artista +1; se la canzone è indovinata, chi canticchia +1
+    const PUNTI_SOLITARIA = { titolo: 2, artista: 1, canticchia: 1 };
+    const MAX_SQUADRE = 4;        // a squadre
+    const MAX_GIOCATORI = 6;      // ognuno per sé
     const COSTO_AIUTO = 1;
     const SECONDI_RIPASSO = 10;
     const $ = id => document.getElementById(id);
 
     /* ================= STATO ================= */
     const stato = {
+        modo: 'squadre',      // squadre | solitaria (ognuno per sé: ogni "squadra" è un giocatore)
         squadre: [],          // { nome, punti }
         turnoDi: 0,
         giro: 1,
@@ -34,7 +40,7 @@
         cambiato: false,      // "cambia brano" già usato in questo turno
         aiuti: { anno: false, lettera: false },
         rimasti: 45,
-        esito: null,          // { tipo: titolo|artista|niente|parola, ladro: indice|null }
+        esito: null,          // { tipo: titolo|artista|niente|parola|solitaria, ladro: indice|null, canzone, artista, penalita }
         svelaMotivo: null,    // indovinato | tempo | parola
         annulla: null,        // istantanea di prima dei punti, per "Annulla ultimo turno"
         usati: [],            // chiavi dei brani già usciti in questa partita
@@ -43,6 +49,8 @@
     };
     let mazzo = [];
     let pescatiNelTurno = []; // brani pescati nel turno in corso (anche quello cambiato)
+    // Ognuno per sé, fase svela: chi ha indovinato (indice, null = nessuno, undefined = ancora da scegliere)
+    let scelteSolo = { canzone: undefined, artista: undefined };
     let catalogoLive = [];
     let partitaN = 0; // cambia a ogni partita iniziata o ripresa: i cataloghi arrivati in ritardo si scartano
     let timer = null;
@@ -395,6 +403,7 @@
 
     const squadraDiTurno = () => stato.squadre[stato.turnoDi];
     const vincitrice = () => stato.squadre.find(s => s.punti >= stato.traguardo) || null;
+    const soloModo = () => stato.modo === 'solitaria';
 
     /* ================= FASI DEL TURNO ================= */
     const FASI = ['consegna', 'segreto', 'canta', 'svela'];
@@ -513,7 +522,9 @@
 
     function mostraCanta(avvia) {
         fermaAudio();
-        $('canta-chi').textContent = `Indovina ${squadraDiTurno().nome}`;
+        $('canta-chi').textContent = soloModo()
+            ? `${squadraDiTurno().nome} canticchia: indovinate!`
+            : `Indovina ${squadraDiTurno().nome}`;
         disegnaAiuti();
         creaTimer();
         mostraFase('canta');
@@ -551,8 +562,11 @@
         const tipo = p.dataset.aiuto;
         if (stato.fase !== 'canta' || stato.aiuti[tipo]) return;
         stato.aiuti[tipo] = true;
-        const s = squadraDiTurno();
-        s.punti = Math.max(0, s.punti - COSTO_AIUTO);
+        // Ognuno per sé: il costo si addebita a chi indovina, quando si sa chi è (vedi confermaSolitaria)
+        if (!soloModo()) {
+            const s = squadraDiTurno();
+            s.punti = Math.max(0, s.punti - COSTO_AIUTO);
+        }
         RG.suoni.effetto('moneta');
         disegnaAiuti();
         disegnaPunteggi();
@@ -608,8 +622,13 @@
     /* ---------- Svela ---------- */
     const MOTIVI = { indovinato: 'Ecco il brano', tempo: 'Tempo scaduto', parola: 'Turno perso: ha detto una parola' };
 
+    function resetScelteSolo() {
+        scelteSolo = { canzone: undefined, artista: undefined };
+    }
+
     function vaiSvela(motivo) {
         stato.svelaMotivo = motivo;
+        resetScelteSolo();
         mostraFase('svela');
         disegnaSvela();
         if (!stato.brano.anteprima) trovaAnteprima(stato.brano).then(b => { if (stato.brano === b) { disegnaCarta('svela', b); disegnaLettore(); salva(); } });
@@ -646,8 +665,11 @@
         $('domanda-punti').textContent = `Cosa ha indovinato ${s.nome}?`;
 
         const e = stato.esito;
-        const furto = e && e.tipo === 'niente' && e.ladro === undefined;
-        $('blocco-punti').classList.toggle('hidden', !!e);
+        const solo = soloModo();
+        const furto = !solo && e && e.tipo === 'niente' && e.ladro === undefined;
+        $('blocco-punti').classList.toggle('hidden', solo || !!e);
+        $('blocco-solitaria').classList.toggle('hidden', !solo || !!e);
+        if (solo && !e) disegnaSceltaSolo();
         $('blocco-furto').classList.toggle('hidden', !furto);
         $('blocco-esito').classList.toggle('hidden', !e || furto);
 
@@ -664,7 +686,70 @@
         aggiornaAnnulla();
     }
 
+    /* ---------- Ognuno per sé: chi ha indovinato ---------- */
+    // Chi canticchia non può indovinare. Un giocatore non può prendere la canzone e l'artista insieme.
+    function disegnaSceltaSolo() {
+        const altri = stato.squadre.map((q, i) => ({ q, i })).filter(({ i }) => i !== stato.turnoDi);
+        const bottoni = (campo, punti, escluso) => altri
+            .filter(({ i }) => i !== escluso)
+            .map(({ q, i }) => `<button type="button" class="scelta${scelteSolo[campo] === i ? ' is-scelto' : ''}" data-solo="${campo}" data-chi="${i}"><strong>${RG.esc(q.nome)}</strong><span>+${punti}</span></button>`)
+            .join('') +
+            `<button type="button" class="scelta scelta-tenue${scelteSolo[campo] === null ? ' is-scelto' : ''}" data-solo="${campo}" data-chi=""><strong>Nessuno</strong><span>0</span></button>`;
+        $('solo-canzone').innerHTML = bottoni('canzone', PUNTI_SOLITARIA.titolo, undefined);
+        $('solo-artista').innerHTML = bottoni('artista', PUNTI_SOLITARIA.artista, scelteSolo.canzone);
+        $('solo-conferma').disabled = scelteSolo.canzone === undefined || scelteSolo.artista === undefined;
+    }
+
+    $('blocco-solitaria').addEventListener('click', (ev) => {
+        const p = ev.target.closest('[data-solo]');
+        if (!p || stato.esito) return;
+        const campo = p.dataset.solo;
+        const chi = p.dataset.chi === '' ? null : Number(p.dataset.chi);
+        scelteSolo[campo] = chi;
+        // stessa persona come canzone e artista: l'artista si rifà da capo
+        if (campo === 'canzone' && chi !== null && scelteSolo.artista === chi) scelteSolo.artista = undefined;
+        disegnaSceltaSolo();
+    });
+
+    // Assegna i punti del turno: canzone a chi l'ha indovinata (+2) e a chi canticchia (+1);
+    // artista a chi l'ha indovinato (+1). Gli aiuti usati costano −1 ciascuno a chi riceve il punto della canzone
+    // (o dell'artista, se la canzone nessuno) e non scendono sotto zero.
+    function confermaSolitaria() {
+        if (stato.esito || scelteSolo.canzone === undefined || scelteSolo.artista === undefined) return;
+        const { canzone, artista } = scelteSolo;
+        fotografaTurno();
+        if (canzone !== null) {
+            stato.squadre[canzone].punti += PUNTI_SOLITARIA.titolo;
+            squadraDiTurno().punti += PUNTI_SOLITARIA.canticchia;
+        }
+        if (artista !== null) stato.squadre[artista].punti += PUNTI_SOLITARIA.artista;
+        const aiuti = (stato.aiuti.anno ? 1 : 0) + (stato.aiuti.lettera ? 1 : 0);
+        const beneficiario = canzone !== null ? canzone : artista;
+        let penalita = 0;
+        if (aiuti && beneficiario !== null) {
+            penalita = Math.min(aiuti, stato.squadre[beneficiario].punti);
+            stato.squadre[beneficiario].punti -= penalita;
+        }
+        stato.esito = { tipo: 'solitaria', canzone, artista, penalita };
+        RG.suoni.effetto(canzone !== null || artista !== null ? 'successo' : 'errore');
+        concludi();
+    }
+
+    $('solo-conferma').addEventListener('click', confermaSolitaria);
+
+    function testoSolitaria(e) {
+        const righe = [];
+        if (e.canzone !== null) {
+            righe.push(`<strong>+${PUNTI_SOLITARIA.titolo}</strong> a ${RG.esc(stato.squadre[e.canzone].nome)}: canzone indovinata.`);
+            righe.push(`<strong>+${PUNTI_SOLITARIA.canticchia}</strong> a ${RG.esc(squadraDiTurno().nome)}: chi canticchia.`);
+        }
+        if (e.artista !== null) righe.push(`<strong>+${PUNTI_SOLITARIA.artista}</strong> a ${RG.esc(stato.squadre[e.artista].nome)}: artista indovinato.`);
+        if (e.penalita) righe.push(`−${e.penalita} per gli aiuti usati.`);
+        return righe.length ? righe.join('<br>') : 'Nessuno ha indovinato: nessun punto.';
+    }
+
     function testoEsito(e) {
+        if (e.tipo === 'solitaria') return testoSolitaria(e);
         const nome = RG.esc(squadraDiTurno().nome);
         if (e.tipo === 'titolo') return `<strong>+${PUNTI.titolo}</strong> a ${nome}: titolo indovinato.`;
         if (e.tipo === 'artista') return `<strong>+${PUNTI.artista}</strong> a ${nome}: artista indovinato.`;
@@ -730,7 +815,7 @@
         SALVATAGGIO.cancella();
         RG.suoni.fanfara();
         $('vittoria-titolo').textContent = `Vince ${v.nome}`;
-        $('vittoria-dettaglio').textContent = `Prima squadra a ${stato.traguardo} punti, dopo ${stato.giro} ${stato.giro === 1 ? 'turno' : 'turni'}.`;
+        $('vittoria-dettaglio').textContent = `${soloModo() ? 'Primo giocatore' : 'Prima squadra'} a ${stato.traguardo} punti, dopo ${stato.giro} ${stato.giro === 1 ? 'turno' : 'turni'}.`;
         $('classifica').innerHTML = [...stato.squadre].sort((a, b) => b.punti - a.punti).map((s, i) => `
             <li><span><span class="pos">${i + 1}</span><span class="pn">${RG.esc(s.nome)}</span></span>
             <span class="ps">${s.punti} ${s.punti === 1 ? 'punto' : 'punti'}</span></li>`).join('');
@@ -777,6 +862,7 @@
             esito: null, annulla: null, finita: false, rimasti: 0
         });
         $('vittoria').classList.add('hidden');
+        resetScelteSolo();
         mostraGioco();
         mostraFase('svela');
         disegnaSvela();
@@ -785,7 +871,7 @@
 
     /* ================= SALVATAGGIO E RIPRESA ================= */
     // Squadre e squadra di turno leggibili (salvataggio e fotografia per "annulla")
-    const squadreValide = d => Array.isArray(d.squadre) && d.squadre.length >= 2 && d.squadre.length <= 4 &&
+    const squadreValide = d => Array.isArray(d.squadre) && d.squadre.length >= 2 && d.squadre.length <= MAX_GIOCATORI &&
         d.squadre.every(s => s && typeof s.nome === 'string' && Number.isFinite(s.punti)) &&
         Number.isInteger(d.turnoDi) && d.turnoDi >= 0 && d.turnoDi < d.squadre.length;
 
@@ -797,7 +883,7 @@
             squadre: stato.squadre, turnoDi: stato.turnoDi, giro: stato.giro, traguardo: stato.traguardo,
             secondi: stato.secondi, categoria: stato.categoria, fase: stato.fase, brano: stato.brano,
             cambiato: stato.cambiato, aiuti: stato.aiuti, rimasti: stato.rimasti, esito: stato.esito,
-            svelaMotivo: stato.svelaMotivo, annulla: stato.annulla, usati: stato.usati
+            svelaMotivo: stato.svelaMotivo, annulla: stato.annulla, usati: stato.usati, modo: stato.modo
         });
     }
 
@@ -814,9 +900,15 @@
     }
 
     function pulisciEsito(e, squadre) {
-        if (!e || !['titolo', 'artista', 'niente', 'parola'].includes(e.tipo)) return null;
+        if (!e || !['titolo', 'artista', 'niente', 'parola', 'solitaria'].includes(e.tipo)) return null;
         const out = { tipo: e.tipo };
         if (e.tipo === 'niente' && 'ladro' in e) out.ladro = Number.isInteger(e.ladro) && e.ladro >= 0 && e.ladro < squadre ? e.ladro : null;
+        if (e.tipo === 'solitaria') {
+            const chi = v => (Number.isInteger(v) && v >= 0 && v < squadre ? v : null);
+            out.canzone = chi(e.canzone);
+            out.artista = chi(e.artista);
+            out.penalita = Number.isInteger(e.penalita) && e.penalita > 0 ? Math.min(e.penalita, 2) : 0;
+        }
         return out;
     }
 
@@ -851,6 +943,7 @@
         if (!g) { disegnaRiquadro(); return; }
         const squadre = pulisciSquadre(g.squadre);
         Object.assign(stato, {
+            modo: g.modo === 'solitaria' ? 'solitaria' : 'squadre', // salvataggi vecchi: a squadre
             squadre,
             turnoDi: g.turnoDi,
             giro: Math.max(1, Number(g.giro) || 1),
@@ -893,6 +986,8 @@
 
     /* ================= PREPARAZIONE E AVVIO ================= */
     let squadreScelte = 2;
+    let modoScelto = 'squadre';
+    const predefinitiDi = modo => (modo === 'solitaria' ? GIOCATORI_PREDEFINITI : NOMI_PREDEFINITI);
 
     function scegliNumero(n) {
         squadreScelte = n;
@@ -901,9 +996,13 @@
             b.classList.toggle('is-active', si);
             b.setAttribute('aria-pressed', si ? 'true' : 'false');
         });
+        const predefiniti = predefinitiDi(modoScelto);
         const box = $('nomi-squadre');
-        const scritti = [...box.querySelectorAll('input')].map(i => i.value);
-        const condivisi = RG.squadre.nomi(4, NOMI_PREDEFINITI);
+        // i nomi predefiniti (squadre o giocatori) non si portano dietro quando si cambia modalità
+        const predefinitiTutti = [...NOMI_PREDEFINITI, ...GIOCATORI_PREDEFINITI];
+        const scritti = [...box.querySelectorAll('input')].map(i => (predefinitiTutti.includes(i.value) ? undefined : i.value));
+        const condivisi = RG.squadre.nomi(MAX_GIOCATORI, predefiniti);
+        const etichetta = modoScelto === 'solitaria' ? 'Nome del giocatore' : 'Nome della squadra';
         box.innerHTML = '';
         for (let i = 0; i < n; i++) {
             const input = document.createElement('input');
@@ -911,17 +1010,38 @@
             input.maxLength = 18;
             input.className = 'input nome-squadra';
             input.value = scritti[i] ?? condivisi[i];
-            input.placeholder = NOMI_PREDEFINITI[i];
-            input.setAttribute('aria-label', `Nome della squadra ${i + 1}`);
+            input.placeholder = predefiniti[i];
+            input.setAttribute('aria-label', `${etichetta} ${i + 1}`);
             box.appendChild(input);
         }
     }
 
+    // A squadre (2–4) o ognuno per sé (2–6): cambiano i numeri proposti e le parole del menù
+    function scegliModo(modo) {
+        modoScelto = modo === 'solitaria' ? 'solitaria' : 'squadre';
+        const solo = modoScelto === 'solitaria';
+        document.querySelectorAll('.opzione-btn').forEach(b => {
+            const si = b.dataset.modo === modoScelto;
+            b.classList.toggle('is-active', si);
+            b.setAttribute('aria-pressed', si ? 'true' : 'false');
+        });
+        $('etichetta-squadre').textContent = solo ? 'Giocatori' : 'Squadre';
+        $('etichetta-nomi').textContent = solo ? 'Nomi dei giocatori' : 'Nomi delle squadre';
+        $('regole-squadre').hidden = solo;
+        $('regole-solitaria').hidden = !solo;
+        const massimo = solo ? MAX_GIOCATORI : MAX_SQUADRE;
+        document.querySelectorAll('.count-btn').forEach(b => { b.hidden = Number(b.dataset.count) > massimo; });
+        $('conteggio').style.gridTemplateColumns = `repeat(${massimo - 1}, 1fr)`;
+        scegliNumero(Math.min(massimo, Math.max(2, squadreScelte)));
+    }
+
     document.querySelectorAll('.count-btn').forEach(b => b.addEventListener('click', () => scegliNumero(Number(b.dataset.count))));
+    document.querySelectorAll('.opzione-btn').forEach(b => b.addEventListener('click', () => scegliModo(b.dataset.modo)));
 
     // Le impostazioni della partita ripresa tornano nel modulo: "Gioca ancora" ripete la stessa partita
     function riportaNelModulo() {
-        scegliNumero(stato.squadre.length);
+        squadreScelte = stato.squadre.length;
+        scegliModo(stato.modo);
         document.querySelectorAll('.nome-squadra').forEach((i, n) => { i.value = stato.squadre[n].nome; });
         $('scelta-brani').value = stato.categoria;
         $('scelta-traguardo').value = String(stato.traguardo);
@@ -960,7 +1080,8 @@
         try {
             // Le impostazioni si leggono dal modulo di preparazione (anche per "Gioca ancora":
             // dopo una ripresa il modulo riporta quelle della partita ripresa)
-            const nomi = [...document.querySelectorAll('.nome-squadra')].map((i, n) => i.value.trim() || NOMI_PREDEFINITI[n]);
+            const predefiniti = predefinitiDi(modoScelto);
+            const nomi = [...document.querySelectorAll('.nome-squadra')].map((i, n) => i.value.trim() || predefiniti[n]);
             const categoria = $('scelta-brani').value;
             const questa = ++partitaN;
             const live = await scaricaCatalogo(categoria);
@@ -968,6 +1089,7 @@
             if (timer) timer.ferma();
             fermaAudio();
             Object.assign(stato, {
+                modo: modoScelto,
                 squadre: nomi.map(nome => ({ nome, punti: 0 })),
                 turnoDi: 0, giro: 1,
                 traguardo: Number($('scelta-traguardo').value),
@@ -976,7 +1098,7 @@
                 avviata: true, finita: false
             });
             pescatiNelTurno = [];
-            RG.squadre.salva(nomi, NOMI_PREDEFINITI);
+            RG.squadre.salva(nomi, predefiniti);
             catalogoLive = live || [];
             preparaMazzo();
             if (live) RG.toast(`Mazzo pronto: ${mazzo.length} brani.`, 'successo');
@@ -1003,9 +1125,9 @@
     // Se il telefono chiude la pagina si salva l'ultimo stato
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') salva(); });
 
-    // Avvio: i nomi di "Chi gioca stasera" decidono quante squadre proporre
-    const pieni = Math.min(4, RG.squadre.posti().filter(p => p.attivo).length);
-    scegliNumero(Math.min(4, Math.max(2, pieni)));
+    // Avvio: i nomi di "Chi gioca stasera" decidono quante squadre proporre (a squadre come da predefinito)
+    squadreScelte = Math.max(2, RG.squadre.posti().filter(p => p.attivo).length);
+    scegliModo('squadre');
     disegnaRiquadro();
     if (SALVATAGGIO.leggi() && RG.partita.ricaricata()) riprendi();
 

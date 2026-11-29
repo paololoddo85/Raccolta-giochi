@@ -30,11 +30,17 @@
       </a>
       <h1 class="insegna"><span class="ripresa ripresa-apri" aria-hidden="true"></span>Ritornello<span class="ripresa ripresa-chiudi" aria-hidden="true"></span></h1>
       <p class="tagline">Canticchia il brano senza dire una parola. La tua squadra deve indovinare titolo e artista.</p>
-      <div class="regole">
+      <div class="regole" id="regole-squadre">
         <p>A turno, chi canta guarda in segreto il brano e poi lo canticchia: <strong>na-na, pa-pa, fischio o bocca chiusa</strong>, mai una parola del titolo o del testo.</p>
         <p>La sua squadra ha il tempo del timer: <strong>titolo giusto +2</strong>, <strong>solo l'artista +1</strong>. Se non indovina, le altre squadre possono rubare con una risposta sola: <strong>+1</strong>.</p>
         <p>Aiuti per chi indovina, <strong>−1 punto</strong> ciascuno: l'anno di uscita e la prima lettera del titolo. Chi dice una parola perde il turno.</p>
         <p>Allo svelamento si ascolta il pezzo vero (serve internet). Vince la prima squadra che arriva al traguardo.</p>
+      </div>
+      <div class="regole" id="regole-solitaria" hidden>
+        <p>Ognuno gioca per sé. A turno, chi canticchia guarda in segreto il brano e lo fa sentire con <strong>na-na, pa-pa, fischio o bocca chiusa</strong>, mai una parola del titolo o del testo.</p>
+        <p>Gli altri indovinano: <strong>l'artista +1</strong>, <strong>la canzone +2</strong>. Se qualcuno indovina la canzone, anche chi canticchia prende <strong>+1</strong>.</p>
+        <p>Aiuti per chi indovina, <strong>−1 punto</strong> ciascuno: l'anno di uscita e la prima lettera del titolo. Chi dice una parola perde il turno.</p>
+        <p>Allo svelamento si ascolta il pezzo vero (serve internet). Vince il primo giocatore che arriva al traguardo.</p>
       </div>
     </header>
 
@@ -42,16 +48,26 @@
       <div id="resume-box" hidden></div>
 
       <div>
-        <span class="field-label" id="etichetta-squadre">Squadre</span>
-        <div class="segmented segmented-3" role="group" aria-labelledby="etichetta-squadre">
-          <button type="button" data-count="2" class="count-btn is-active" aria-pressed="true">2</button>
-          <button type="button" data-count="3" class="count-btn" aria-pressed="false">3</button>
-          <button type="button" data-count="4" class="count-btn" aria-pressed="false">4</button>
+        <span class="field-label" id="etichetta-modo">Modalità</span>
+        <div class="segmented segmented-2" role="group" aria-labelledby="etichetta-modo">
+          <button type="button" data-modo="squadre" class="opzione-btn is-active" aria-pressed="true">A squadre</button>
+          <button type="button" data-modo="solitaria" class="opzione-btn" aria-pressed="false">Ognuno per sé</button>
         </div>
       </div>
 
       <div>
-        <span class="field-label">Nomi delle squadre</span>
+        <span class="field-label" id="etichetta-squadre">Squadre</span>
+        <div class="segmented" id="conteggio" role="group" aria-labelledby="etichetta-squadre">
+          <button type="button" data-count="2" class="count-btn is-active" aria-pressed="true">2</button>
+          <button type="button" data-count="3" class="count-btn" aria-pressed="false">3</button>
+          <button type="button" data-count="4" class="count-btn" aria-pressed="false">4</button>
+          <button type="button" data-count="5" class="count-btn" aria-pressed="false" hidden>5</button>
+          <button type="button" data-count="6" class="count-btn" aria-pressed="false" hidden>6</button>
+        </div>
+      </div>
+
+      <div>
+        <span class="field-label" id="etichetta-nomi">Nomi delle squadre</span>
         <div id="nomi-squadre" class="names-grid"></div>
       </div>
 
@@ -194,6 +210,17 @@
           <button type="button" class="scelta" data-esito="artista"><strong>Solo l'artista</strong><span>+1</span></button>
           <button type="button" class="scelta scelta-tenue" data-esito="niente"><strong>Niente</strong><span>0</span></button>
         </div>
+      </div>
+
+      <!-- Ognuno per sé: chi ha indovinato la canzone e chi l'artista -->
+      <div id="blocco-solitaria" class="domanda hidden">
+        <h3>Chi ha indovinato?</h3>
+        <p class="spiega">Chi canticchia non può indovinare. Scegli chi ha indovinato la canzone (+2) e chi solo l'artista (+1).</p>
+        <p class="etichetta-scelta"><strong>La canzone</strong> <span>+2</span></p>
+        <div class="scelte" id="solo-canzone"></div>
+        <p class="etichetta-scelta"><strong>Solo l'artista</strong> <span>+1</span></p>
+        <div class="scelte" id="solo-artista"></div>
+        <button id="solo-conferma" type="button" class="btn btn-primary btn-block" disabled>Assegna i punti</button>
       </div>
 
       <div id="blocco-furto" class="domanda hidden">

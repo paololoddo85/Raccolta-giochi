@@ -43,6 +43,32 @@ const MODO = process.argv[2] || 'online'; // online | offline
       await page.click('[data-esito="titolo"]');
       ok((await st()).squadre[0].punti === 2, 'offline: si gioca e si assegnano i punti');
       await page.screenshot({ path: SHOTS + 'ritornello-offline-2-svela.png', fullPage: true });
+
+      // ognuno per sé: tre giocatori, un aiuto usato, la canzone a uno e l'artista a un altro
+      await page.click('#esci');
+      await togliToast();
+      await page.click('.opzione-btn[data-modo="solitaria"]');
+      ok(await page.isVisible('#regole-solitaria') && await page.isHidden('#regole-squadre') && (await page.locator('.count-btn:not([hidden])').count()) === 5, 'ognuno per sé: regole della modalità e fino a 6 giocatori');
+      await page.click('.count-btn[data-count="3"]');
+      ok((await page.locator('.nome-squadra').count()) === 3 && (await page.textContent('#etichetta-squadre')) === 'Giocatori', 'ognuno per sé: tre giocatori');
+      await page.click('#inizia'); await fase('consegna');
+      await page.click('#mostra-brano'); await fase('segreto');
+      await page.click('#via'); await fase('canta');
+      await page.click('.aiuto[data-aiuto="anno"]');
+      ok((await st()).squadre.map(s => s.punti).join() === '0,0,0', 'ognuno per sé: l\'aiuto non si addebita subito, ma a chi indovina');
+      await page.click('#indovinato'); await fase('svela');
+      ok(await page.isVisible('#blocco-solitaria') && await page.isHidden('#blocco-punti') && await page.isHidden('#blocco-furto'), 'ognuno per sé: si sceglie chi ha indovinato, niente furto');
+      ok(await page.isDisabled('#solo-conferma'), 'ognuno per sé: "Assegna" bloccato finché non si sceglie');
+      await page.screenshot({ path: SHOTS + 'ritornello-offline-3-solitaria.png', fullPage: true });
+      await page.click('[data-solo="canzone"][data-chi="1"]');
+      ok(await page.locator('#solo-artista [data-chi="1"]').count() === 0, 'ognuno per sé: chi ha la canzone non può avere anche l\'artista');
+      await page.click('[data-solo="artista"][data-chi="2"]');
+      await page.click('#solo-conferma');
+      // canzone 2 − 1 aiuto = 1 a Giulia (chi indovina), +1 a chi canticchia, +1 a chi indovina l'artista
+      ok((await st()).squadre.map(s => s.punti).join() === '1,1,1', 'ognuno per sé: +1 a chi canticchia, la canzone e l\'artista ai rispettivi giocatori, −1 per l\'aiuto');
+      ok((await page.textContent('#esito-testo')).includes('−1 per gli aiuti'), 'ognuno per sé: l\'esito spiega i punti e l\'aiuto');
+      await page.click('#prossimo');
+      ok((await st()).turnoDi === 1, 'ognuno per sé: il turno passa al giocatore dopo');
       ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
       ok(errori.length === 0, 'nessun errore in console' + (errori.length ? ':\n' + errori.join('\n') : ''));
       return;
