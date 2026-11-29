@@ -66,9 +66,25 @@ const MODO = process.argv[2] || 'online'; // online | offline
       await page.click('#solo-conferma');
       // canzone 2 − 1 aiuto = 1 a Giulia (chi indovina), +1 a chi canticchia, +1 a chi indovina l'artista
       ok((await st()).squadre.map(s => s.punti).join() === '1,1,1', 'ognuno per sé: +1 a chi canticchia, la canzone e l\'artista ai rispettivi giocatori, −1 per l\'aiuto');
-      ok((await page.textContent('#esito-testo')).includes('−1 per gli aiuti'), 'ognuno per sé: l\'esito spiega i punti e l\'aiuto');
+      ok((await page.textContent('#esito-testo')).includes('−1 a chi ha indovinato'), 'ognuno per sé: l\'esito spiega i punti e l\'aiuto');
       await page.click('#prossimo');
       ok((await st()).turnoDi === 1, 'ognuno per sé: il turno passa al giocatore dopo');
+
+      // ognuno per sé, quattro giocatori: due indovinano la canzone, uno l'artista
+      await page.click('#esci');
+      await togliToast();
+      await page.click('.count-btn[data-count="4"]');
+      await page.click('#inizia'); await fase('consegna');
+      await page.click('#mostra-brano'); await fase('segreto');
+      await page.click('#via'); await fase('canta');
+      await page.click('#indovinato'); await fase('svela');
+      await page.click('[data-solo="canzone"][data-chi="1"]');
+      await page.click('[data-solo="canzone"][data-chi="2"]');
+      await page.click('[data-solo="artista"][data-chi="3"]');
+      ok(await page.locator('#solo-canzone .is-scelto').count() === 2, 'ognuno per sé: più persone possono indovinare la canzone');
+      await page.click('#solo-conferma');
+      // chi canticchia (0) +1 una sola volta, due a +2, uno all'artista +1
+      ok((await st()).squadre.map(s => s.punti).join() === '1,2,2,1', 'ognuno per sé: più canzoni e artisti nello stesso turno, +1 a chi canticchia una volta sola');
       ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
       ok(errori.length === 0, 'nessun errore in console' + (errori.length ? ':\n' + errori.join('\n') : ''));
       return;
