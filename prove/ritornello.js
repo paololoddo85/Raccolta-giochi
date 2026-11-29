@@ -296,6 +296,31 @@ const MODO = process.argv[2] || 'online'; // online | offline
     ok(voci.filter(v => v.includes('anni') || v === 'classici').join() === 'anni80' && !voci.includes('classici'),
       'menù Brani: una sola voce sugli anni 80, niente "Classici"');
     await page.click('#esci');
+    // "Nati negli anni '70/'80/'90": finestra di gioventù (14-25 anni), con abbastanza brani inclusi, niente bambini
+    const nati = await page.evaluate(() => ({
+        voci: ['nati70', 'nati80', 'nati90'].every(c => [...document.querySelectorAll('#scelta-brani option')].some(o => o.value === c)),
+        brani: ['nati70', 'nati80', 'nati90'].map(c => RITORNELLO.inclusi(c)),
+        anni: { nati70: [1984, 2004], nati80: [1994, 2014], nati90: [2004, 2024] }
+    }));
+    ok(nati.voci, 'menù Brani: ci sono le tre voci "Nati negli anni \'70 / \'80 / \'90"');
+    ok(nati.brani.every(n => n >= 30), `"Nati negli anni": ogni categoria ha almeno 30 brani inclusi (${nati.brani.join(', ')})`);
+    // più squadre al traguardo nello stesso turno: vince chi ha più punti, non il primo dell'elenco
+    const vince = await page.evaluate(() => {
+        const s = RITORNELLO.stato;
+        const copia = JSON.parse(JSON.stringify(s.squadre)), traguardo = s.traguardo;
+        s.traguardo = 15; s.squadre = [{ nome: 'Ana', punti: 15 }, { nome: 'Bea', punti: 16 }];
+        const r = RITORNELLO.vincitrice()?.nome;
+        s.traguardo = traguardo; s.squadre = copia;
+        return r;
+    });
+    ok(vince === 'Bea', 'due al traguardo nello stesso turno: vince chi ha più punti (Bea 16, non Ana 15)');
+    await page.selectOption('#scelta-brani', 'nati80');
+    await page.evaluate(() => { RG.mescola = window.__mescola; });
+    await page.click('#inizia'); await fase('consegna');
+    const gen80 = await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()]);
+    ok(gen80.length > 5 && gen80.every(b => b.anno >= 1994 && b.anno <= 2014 && b.gruppo !== 'bimbi'),
+      `"Nati negli anni '80": solo brani del 1994-2014, niente bambini (${gen80.length} brani)`);
+    await page.click('#esci');
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
     const y = new Date().getFullYear();
     const conAnno = rete.termini.filter(t => /^(sanremo|tormentoni estate|successi italiani|rap italiano|trap italiana) /.test(t));

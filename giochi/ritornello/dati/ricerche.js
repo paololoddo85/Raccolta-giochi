@@ -52,6 +52,21 @@ window.RITORNELLO_RICERCHE = {
             "90s number one hits", "90s eurodance hits", "90s pop hits", "2000s number one hits",
             "2000s pop hits", "@883|max pezzali", "@laura pausini", "@spice girls", "@britney spears", "@backstreet boys"
         ],
+        nati70: [
+            "top hits 1980s", "top hits 1990s", "80s pop hits", "90s pop hits", "pop italiano anni 80",
+            "pop italiano anni 90", "@madonna", "@duran duran", "@eurythmics", "@vasco rossi", "@eros ramazzotti",
+            "@883|max pezzali", "@laura pausini"
+        ],
+        nati80: [
+            "top hits 1990s", "90s pop hits", "2000s pop hits", "pop italiano anni 90", "hit italiane 2000",
+            "@883|max pezzali", "@ligabue", "@jovanotti", "@laura pausini", "@eros ramazzotti", "@spice girls",
+            "@backstreet boys", "@britney spears", "@tiziano ferro", "@negramaro"
+        ],
+        nati90: [
+            "top hits 2000s", "2000s pop hits", "hit italiane 2000", "top hits 2010s", "2010s pop hits",
+            "tormentoni estivi", "@tiziano ferro", "@elisa", "@negramaro", "@fabri fibra", "@caparezza",
+            "@lady gaga", "@rihanna", "@adele", "@shakira", "@coldplay"
+        ],
         recenti: [
             "2010s top hits", "2015 top hits", "2018 top hits", "2020 top hits", "2022 top hits",
             "2024 top hits", "2025 top hits", "tormentoni estivi", "@dua lipa", "@the weeknd", "@mahmood"
