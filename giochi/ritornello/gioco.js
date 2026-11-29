@@ -122,6 +122,9 @@
         return [da, da + 1, da + 2].map(n => ANNO_CORRENTE - n);
     };
 
+    // Canzoni uscite tra i 14 e i 25 anni di chi è nato nel decennio (per tutto il decennio: da 14 anni del primo nato
+    // a 25 anni dell'ultimo). Niente brani per bambini.
+    const gioventu = (da, a) => b => b.gruppo !== 'bimbi' && b.anno >= da && b.anno <= a;
     const CATEGORIE = {
         tutto: () => true,
         italiane: b => b.gruppo === 'it' || b.gruppo === 'rap',
@@ -131,6 +134,9 @@
         anni80: b => b.gruppo !== 'bimbi' && b.anno >= 1980 && b.anno <= 1989,
         '9000': b => b.gruppo !== 'bimbi' && b.anno >= 1990 && b.anno <= 2009,
         recenti: b => b.gruppo !== 'bimbi' && b.anno >= 2010,
+        nati70: gioventu(1984, 2004),
+        nati80: gioventu(1994, 2014),
+        nati90: gioventu(2004, 2024),
         bambini: b => b.gruppo === 'bimbi'
     };
     // Solo le chiavi scritte qui (non "constructor", "toString"… ereditati da Object): arrivano anche da salvataggi

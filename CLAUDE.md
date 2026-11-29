@@ -200,6 +200,8 @@ invece la schermata iniziale con il riquadro "Partita in corso" (Riprendi / Scar
   Più nomi per lo stesso artista: `"@guè|guè pequeno"` (si cerca il primo, valgono tutti).
   **Ogni anno** i brani inclusi più vecchi escono da queste due categorie: per giocarle bene offline aggiungi in
   `dati/brani.js` successi italiani e rap usciti di recente (nel 2026: 34 italiani recenti senza rap, 36 rap).
+  Categorie **"Nati negli anni '70 / '80 / '90"**: canzoni uscite tra i 14 e i 25 anni di chi è nato nel decennio
+  (finestre fisse: 1984–2004, 1994–2014, 2004–2024; `gioventu(...)` in `gioco.js`). Niente brani per bambini.
 
 ## Come aggiungere un nuovo gioco
 
