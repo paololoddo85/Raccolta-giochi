@@ -21,7 +21,7 @@
     // Ognuno per sé: chi indovina la canzone +2, l'artista +1; se la canzone è indovinata, chi canticchia +1
     const PUNTI_SOLITARIA = { titolo: 2, artista: 1, canticchia: 1 };
     const MAX_SQUADRE = 4;        // a squadre
-    const MAX_GIOCATORI = 6;      // ognuno per sé
+    const MAX_GIOCATORI = RG.squadre.MAX; // ognuno per sé: stesso limite dei nomi condivisi
     const COSTO_AIUTO = 1;
     const SECONDI_RIPASSO = 10;
     const $ = id => document.getElementById(id);
@@ -124,19 +124,20 @@
 
     // Canzoni uscite tra i 14 e i 25 anni di chi è nato nel decennio (per tutto il decennio: da 14 anni del primo nato
     // a 25 anni dell'ultimo). Niente brani per bambini.
-    const gioventu = (da, a) => b => b.gruppo !== 'bimbi' && b.anno >= da && b.anno <= a;
+    const senzaBimbi = (da, a) => b => b.gruppo !== 'bimbi' && b.anno >= da && b.anno <= a;
     const CATEGORIE = {
         tutto: () => true,
         italiane: b => b.gruppo === 'it' || b.gruppo === 'rap',
         'italiane-moderne': b => b.gruppo === 'it' && b.anno >= ANNO_MODERNO, // senza rap: il rap ha la sua categoria
         rap: b => b.gruppo === 'rap' && b.anno >= ANNO_MODERNO,
         internazionali: b => b.gruppo === 'int',
-        anni80: b => b.gruppo !== 'bimbi' && b.anno >= 1980 && b.anno <= 1989,
-        '9000': b => b.gruppo !== 'bimbi' && b.anno >= 1990 && b.anno <= 2009,
-        recenti: b => b.gruppo !== 'bimbi' && b.anno >= 2010,
-        nati70: gioventu(1984, 2004),
-        nati80: gioventu(1994, 2014),
-        nati90: gioventu(2004, 2024),
+        anni80: senzaBimbi(1980, 1989),
+        '9000': senzaBimbi(1990, 2009),
+        recenti: senzaBimbi(2010, Infinity),
+        // "Nati negli anni": canzoni dai 14 ai 25 anni di chi è nato nel decennio
+        nati70: senzaBimbi(1984, 2004),
+        nati80: senzaBimbi(1994, 2014),
+        nati90: senzaBimbi(2004, 2024),
         bambini: b => b.gruppo === 'bimbi'
     };
     // Solo le chiavi scritte qui (non "constructor", "toString"… ereditati da Object): arrivano anche da salvataggi
@@ -408,7 +409,9 @@
     }
 
     const squadraDiTurno = () => stato.squadre[stato.turnoDi];
-    const vincitrice = () => stato.squadre.find(s => s.punti >= stato.traguardo) || null;
+    // Chi ha più punti tra quelli che hanno raggiunto il traguardo (a parità vince il primo in ordine)
+    const vincitrice = () => stato.squadre.reduce((migliore, s) => (
+        s.punti >= stato.traguardo && (!migliore || s.punti > migliore.punti) ? s : migliore), null);
     const soloModo = () => stato.modo === 'solitaria';
 
     /* ================= FASI DEL TURNO ================= */
@@ -668,7 +671,7 @@
         $('svela-motivo').textContent = MOTIVI[stato.svelaMotivo] || MOTIVI.indovinato;
         disegnaCarta('svela', b);
         disegnaLettore();
-        $('domanda-punti').textContent = `Cosa ha indovinato ${s.nome}?`;
+        $('domanda-punti').textContent = soloModo() ? 'Chi ha indovinato?' : `Cosa ha indovinato ${s.nome}?`;
 
         const e = stato.esito;
         const solo = soloModo();
@@ -998,19 +1001,21 @@
     let squadreScelte = 2;
     let modoScelto = 'squadre';
     const predefinitiDi = modo => (modo === 'solitaria' ? GIOCATORI_PREDEFINITI : NOMI_PREDEFINITI);
+    // i nomi predefiniti (squadre o giocatori) non si portano dietro quando si cambia modalità
+    const PREDEFINITI_TUTTI = [...NOMI_PREDEFINITI, ...GIOCATORI_PREDEFINITI];
+    // accende i pulsanti per cui "attivo(b)" è vero, e lo dice anche a chi usa lo screen reader (aria-pressed)
+    const segnaAttivi = (bottoni, attivo) => bottoni.forEach(b => {
+        const si = attivo(b);
+        b.classList.toggle('is-active', si);
+        b.setAttribute('aria-pressed', si ? 'true' : 'false');
+    });
 
     function scegliNumero(n) {
         squadreScelte = n;
-        document.querySelectorAll('.count-btn').forEach(b => {
-            const si = Number(b.dataset.count) === n;
-            b.classList.toggle('is-active', si);
-            b.setAttribute('aria-pressed', si ? 'true' : 'false');
-        });
+        segnaAttivi(document.querySelectorAll('.count-btn'), b => Number(b.dataset.count) === n);
         const predefiniti = predefinitiDi(modoScelto);
         const box = $('nomi-squadre');
-        // i nomi predefiniti (squadre o giocatori) non si portano dietro quando si cambia modalità
-        const predefinitiTutti = [...NOMI_PREDEFINITI, ...GIOCATORI_PREDEFINITI];
-        const scritti = [...box.querySelectorAll('input')].map(i => (predefinitiTutti.includes(i.value) ? undefined : i.value));
+        const scritti = [...box.querySelectorAll('input')].map(i => (PREDEFINITI_TUTTI.includes(i.value) ? undefined : i.value));
         const condivisi = RG.squadre.nomi(MAX_GIOCATORI, predefiniti);
         const etichetta = modoScelto === 'solitaria' ? 'Nome del giocatore' : 'Nome della squadra';
         box.innerHTML = '';
@@ -1030,11 +1035,7 @@
     function scegliModo(modo) {
         modoScelto = modo === 'solitaria' ? 'solitaria' : 'squadre';
         const solo = modoScelto === 'solitaria';
-        document.querySelectorAll('.opzione-btn').forEach(b => {
-            const si = b.dataset.modo === modoScelto;
-            b.classList.toggle('is-active', si);
-            b.setAttribute('aria-pressed', si ? 'true' : 'false');
-        });
+        segnaAttivi(document.querySelectorAll('.opzione-btn'), b => b.dataset.modo === modoScelto);
         $('etichetta-squadre').textContent = solo ? 'Giocatori' : 'Squadre';
         $('etichetta-nomi').textContent = solo ? 'Nomi dei giocatori' : 'Nomi delle squadre';
         $('regole-squadre').hidden = solo;
@@ -1142,5 +1143,5 @@
     if (SALVATAGGIO.leggi() && RG.partita.ricaricata()) riprendi();
 
     // Per le prove automatiche
-    window.RITORNELLO = { stato, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto };
+    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto };
 })();

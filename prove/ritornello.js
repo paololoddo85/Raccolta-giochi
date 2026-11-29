@@ -304,6 +304,16 @@ const MODO = process.argv[2] || 'online'; // online | offline
     }));
     ok(nati.voci, 'menù Brani: ci sono le tre voci "Nati negli anni \'70 / \'80 / \'90"');
     ok(nati.brani.every(n => n >= 30), `"Nati negli anni": ogni categoria ha almeno 30 brani inclusi (${nati.brani.join(', ')})`);
+    // più squadre al traguardo nello stesso turno: vince chi ha più punti, non il primo dell'elenco
+    const vince = await page.evaluate(() => {
+        const s = RITORNELLO.stato;
+        const copia = JSON.parse(JSON.stringify(s.squadre)), traguardo = s.traguardo;
+        s.traguardo = 15; s.squadre = [{ nome: 'Ana', punti: 15 }, { nome: 'Bea', punti: 16 }];
+        const r = RITORNELLO.vincitrice()?.nome;
+        s.traguardo = traguardo; s.squadre = copia;
+        return r;
+    });
+    ok(vince === 'Bea', 'due al traguardo nello stesso turno: vince chi ha più punti (Bea 16, non Ana 15)');
     await page.selectOption('#scelta-brani', 'nati80');
     await page.evaluate(() => { RG.mescola = window.__mescola; });
     await page.click('#inizia'); await fase('consegna');
