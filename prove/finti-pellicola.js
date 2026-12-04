@@ -2,7 +2,7 @@
 const fs = require('fs');
 const POSTER = fs.readFileSync(__dirname + '/risorse/locandina.jpg');
 const CORS = { 'access-control-allow-origin': '*' };
-const conteggio = { itunes: 0, wikidata: 0, poster: 0, wikipedia: 0 };
+const conteggio = { itunes: 0, wikidata: 0, sparql: 0, poster: 0, wikipedia: 0 };
 const LIVE = {
   wrapperType: 'track', kind: 'feature-movie', trackId: 4242, trackName: 'Tenet', artistName: 'Christopher Nolan',
   releaseDate: '2020-08-26T07:00:00Z', primaryGenreName: 'Fantascienza', artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/finto/100x100bb.jpg',
@@ -23,12 +23,26 @@ module.exports = { conteggio, jsonp, async finti(context) {
     const results = [LIVE];
     return jsonp(route, { resultCount: results.length, results });
   });
+  // Query SPARQL sull'epoca: risponde con "Memento", così la prova sa che il film arriva da Wikidata
+  await context.route(/query\.wikidata\.org\/sparql/, route => {
+    conteggio.sparql++;
+    // la query chiede tutto il range: la risposta finta è sempre lo stesso film (2000)
+    return route.fulfill({ status: 200, contentType: 'application/sparql-results+json', headers: CORS, body: JSON.stringify({
+      head: { vars: ['film', 'label', 'date', 'sitelinks'] },
+      results: { bindings: [{ film: { type: 'uri', value: 'http://www.wikidata.org/entity/Q13412' }, label: { 'xml:lang': 'en', type: 'literal', value: 'Memento' },
+        date: { type: 'literal', datatype: 'http://www.w3.org/2001/XMLSchema#dateTime', value: '2000-03-16T00:00:00Z' } }] } }) });
+  });
   await context.route(/wikidata\.org\/w\/api\.php/, route => {
     conteggio.wikidata++;
     const u = new URL(route.request().url());
     const a = u.searchParams.get('action');
     let body = {};
-    if (a === 'wbsearchentities') body = { search: /tenet/i.test(u.searchParams.get('search')) ? [{ id: 'Q25188' }] : [] };
+    if (a === 'wbsearchentities') body = { search: /tenet/i.test(u.searchParams.get('search')) ? [{ id: 'Q25188' }] : /memento/i.test(u.searchParams.get('search')) ? [{ id: 'Q13412' }] : [] };
+    else if (a === 'wbgetentities' && u.searchParams.get('ids').includes('Q13412')) body = { entities: { Q13412: {
+      labels: { it: { value: 'Memento' }, en: { value: 'Memento' } }, descriptions: { en: { value: '2000 film by Christopher Nolan' } },
+      sitelinks: { itwiki: { title: 'Memento (film)' } },
+      claims: { P577: [{ mainsnak: { datavalue: { value: { time: '+2000-03-16T00:00:00Z' } } } }], P31: [{ mainsnak: { datavalue: { value: { id: 'Q11424' } } } }],
+        P57: [{ mainsnak: { datavalue: { value: { id: 'Q25191' } } } }], P161: [{ mainsnak: { datavalue: { value: { id: 'Q38111' } } } }] } } } };
     else if (a === 'wbgetentities' && u.searchParams.get('ids').includes('Q25188')) body = { entities: { Q25188: {
       labels: { it: { value: 'Tenet' }, en: { value: 'Tenet' } }, descriptions: { en: { value: '2020 film by Christopher Nolan' } },
       sitelinks: { itwiki: { title: 'Tenet' } },
