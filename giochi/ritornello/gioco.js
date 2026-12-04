@@ -220,7 +220,7 @@
         return anno >= 1940 && anno <= ANNO_CORRENTE + 1;
     }
 
-    const RICERCA_ITALIANA = /ital|sanremo|tormentoni|vasco|battisti|mina|celentano|pausini|ramazzotti|jovanotti|883|dalla|ligabue|maneskin|mahmood|d'avena|zecchino|vanni|bambini|disney/i;
+    const RICERCA_ITALIANA = /ital|sanremo|tormentoni|vasco|tiziano|battisti|mina|celentano|pausini|ramazzotti|jovanotti|883|dalla|ligabue|maneskin|mahmood|d'avena|zecchino|vanni|bambini|disney/i;
 
     // "@nome" nelle ricerche = ricerca per artista: si tiene il brano solo se uno dei suoi artisti si chiama
     // esattamente così ("@gaia" tiene Gaia e "Marco Mengoni & Gaia", non "Gaia Noise"; "@salmo" non tiene i salmi).
@@ -346,13 +346,31 @@
         ];
     }
 
+    // Artisti già usciti in questa partita: le chiavi di stato.usati finiscono con "__artista"
+    // (titolo e artista sono normalizzati, quindi "__" non compare dentro ai due pezzi)
+    function artistiUsati() {
+        return new Set(stato.usati.map(k => String(k).split('__').pop()));
+    }
+
+    // Un solo brano per artista in ogni partita: si pesca dal fondo del mazzo il primo brano di un artista nuovo
+    function indiceLibero() {
+        const giaUsciti = artistiUsati();
+        for (let i = mazzo.length - 1; i >= 0; i--) {
+            if (!giaUsciti.has(artistaPrincipale(mazzo[i].artista))) return i;
+        }
+        return -1;
+    }
+
     function pescaBrano() {
-        if (!mazzo.length) {
+        let i = indiceLibero();
+        if (i === -1) {
+            // brani finiti, o restano solo artisti già usciti: si ricomincia dal mazzo intero
             stato.usati = [];
             preparaMazzo();
             RG.toast('Brani finiti: si ricomincia dal mazzo intero.', 'info');
+            i = indiceLibero();
         }
-        const brano = mazzo.pop() || { ...(RISERVA.find(filtroCategoria()) || RISERVA[0]) };
+        const brano = i === -1 ? { ...(RISERVA.find(filtroCategoria()) || RISERVA[0]) } : mazzo.splice(i, 1)[0];
         stato.usati.push(chiave(brano));
         segnaCantato(brano);
         pescatiNelTurno.push(brano);
@@ -1129,5 +1147,5 @@
     if (SALVATAGGIO.leggi() && RG.partita.ricaricata()) riprendi();
 
     // Per le prove automatiche
-    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto };
+    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto, pesca: pescaBrano, italiana: q => RICERCA_ITALIANA.test(q) };
 })();

@@ -321,6 +321,14 @@ const MODO = process.argv[2] || 'online'; // online | offline
     const gen80 = await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()]);
     ok(gen80.length > 5 && gen80.every(b => b.anno >= 1994 && b.anno <= 2014 && b.gruppo !== 'bimbi'),
       `"Nati negli anni '80": solo brani del 1994-2014, niente bambini (${gen80.length} brani)`);
+    // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
+    const artisti = await page.evaluate(() => {
+      const nomi = [RITORNELLO.stato.brano.artista];
+      for (let n = 0; n < 40; n++) nomi.push(RITORNELLO.pesca().artista);
+      return nomi.map(a => a.split(/\s+(?:ft\.?|feat\.?|featuring|x|e|ed|and)\s+|&|,|\//i)[0].trim().toLowerCase());
+    });
+    ok(new Set(artisti).size === artisti.length, `"Nati negli anni '80": un solo brano per artista in partita (${artisti.length} pescate, ${new Set(artisti).size} artisti diversi)`);
+    ok(await page.evaluate(() => RITORNELLO.italiana('@tiziano ferro') && RITORNELLO.italiana('@spice girls') === false), 'ricerca "@tiziano ferro": store italiano (IT)');
     await page.click('#esci');
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
     const y = new Date().getFullYear();
