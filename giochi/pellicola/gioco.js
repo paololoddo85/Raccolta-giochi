@@ -65,8 +65,12 @@ function stripArticles(s) {
   return s.replace(/^(il|lo|la|l|i|gli|le|un|uno|una|the|a|an)\s+/i, '').trim();
 }
 
+// Chiave del film per storico e doppioni. Per i film live conta l'anno del catalogo iTunes
+// (_annoCatalogo): l'anno verificato su Wikidata (movie.year) arriva dopo e può essere diverso,
+// e una chiave che cambia farebbe rientrare nel mazzo un film già giocato.
 function movieKey(movie) {
-  return `${normalizeTitle(movie.originalTitle)}__${movie.year}`;
+  const anno = movie._annoCatalogo ?? movie.year;
+  return `${normalizeTitle(movie.originalTitle)}__${anno}`;
 }
 
 const shuffleArray = RG.mescola;
@@ -190,6 +194,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
           itTitle: titleClean,
           originalTitle: titleClean,
           year,
+          _annoCatalogo: year,
           category: isIt ? 'italian' : 'intl',
           director: item.artistName || '',
           genre: item.primaryGenreName || 'Cinema',
@@ -1430,7 +1435,7 @@ const SAVED_GAME = RG.partita.crea('cinestar', {
 });
 
 // Copia di un film senza i dati di lavoro (promesse, segni temporanei)
-const KEEP_PRIVATE = new Set(['_live', '_trackId', '_country', '_posterUrl', '_preloadedPosterUrl']);
+const KEEP_PRIVATE = new Set(['_live', '_trackId', '_country', '_posterUrl', '_preloadedPosterUrl', '_annoCatalogo']);
 function cleanMovie(movie) {
   if (!movie) return null;
   const out = {};
