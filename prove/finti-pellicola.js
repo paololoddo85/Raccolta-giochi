@@ -23,15 +23,14 @@ module.exports = { conteggio, jsonp, async finti(context) {
     const results = [LIVE];
     return jsonp(route, { resultCount: results.length, results });
   });
-  // Query per anno (SPARQL): risponde con "Memento" per ogni anno richiesto, così la prova sa che il film arriva da Wikidata
+  // Query SPARQL sull'epoca: risponde con "Memento", così la prova sa che il film arriva da Wikidata
   await context.route(/query\.wikidata\.org\/sparql/, route => {
     conteggio.sparql++;
-    const q = new URL(route.request().url()).searchParams.get('query') || '';
-    const anno = (q.match(/"(\d{4})-01-01T00:00:00Z"/) || [])[1] || '2023';
+    // la query chiede tutto il range: la risposta finta è sempre lo stesso film (2000)
     return route.fulfill({ status: 200, contentType: 'application/sparql-results+json', headers: CORS, body: JSON.stringify({
       head: { vars: ['film', 'label', 'date', 'sitelinks'] },
       results: { bindings: [{ film: { type: 'uri', value: 'http://www.wikidata.org/entity/Q13412' }, label: { 'xml:lang': 'en', type: 'literal', value: 'Memento' },
-        date: { type: 'literal', datatype: 'http://www.w3.org/2001/XMLSchema#dateTime', value: `${anno}-07-21T00:00:00Z` }, sitelinks: { type: 'literal', value: '300' } }] } }) });
+        date: { type: 'literal', datatype: 'http://www.w3.org/2001/XMLSchema#dateTime', value: '2000-03-16T00:00:00Z' } }] } }) });
   });
   await context.route(/wikidata\.org\/w\/api\.php/, route => {
     conteggio.wikidata++;

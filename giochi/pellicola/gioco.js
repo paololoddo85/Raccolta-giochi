@@ -151,18 +151,19 @@ function fetchITunesLookup(id, country = 'it') {
   return jsonp(`https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&country=${country}`);
 }
 
-// Film da Wikidata per anno di uscita. iTunes cerca per parole e ripete sempre i titoli più noti
-// di pochi registi; qui invece si chiedono i film più noti di anni scelti a caso dell'epoca.
-const ANNI_WIKIDATA_PER_PARTITA = 4;
-const FILM_PER_ANNO_WIKIDATA = 15;
+// Film da Wikidata su tutto il range dell'epoca. iTunes cerca per parole e ripete sempre i titoli più noti
+// di pochi registi; qui si chiede una lista casuale di film abbastanza noti (almeno 15 pagine Wikipedia).
+const FILM_WIKIDATA_PER_PARTITA = 80;
+const PAGINE_MINIME_WIKIDATA = 15;
 
-// Risposta della query SPARQL per un anno, oppure null se Wikidata non risponde
-async function fetchFilmPerAnnoWikidata(anno) {
-  const query = `SELECT ?film ?label ?date ?sitelinks WHERE {
+// Risposta della query SPARQL per l'epoca, oppure null se Wikidata non risponde
+async function fetchFilmWikidata(minY, maxY) {
+  const query = `SELECT ?film ?label ?date WHERE {
   ?film wdt:P31 wd:Q11424 ; wdt:P577 ?date ; wikibase:sitelinks ?sitelinks .
-  FILTER(?date >= "${anno}-01-01T00:00:00Z"^^xsd:dateTime && ?date < "${anno + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+  FILTER(?sitelinks >= ${PAGINE_MINIME_WIKIDATA})
+  FILTER(?date >= "${minY}-01-01T00:00:00Z"^^xsd:dateTime && ?date < "${maxY + 1}-01-01T00:00:00Z"^^xsd:dateTime)
   ?film rdfs:label ?label . FILTER(LANG(?label) = "en")
-} ORDER BY DESC(?sitelinks) LIMIT ${FILM_PER_ANNO_WIKIDATA}`;
+} ORDER BY RAND() LIMIT ${FILM_WIKIDATA_PER_PARTITA}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -191,10 +192,8 @@ async function fetchLiveMoviesCatalog(eraFilter) {
   if (navigator.onLine === false) return { movies: liveMovies, reachable: false };
   let reachable = false;
 
-  // Film da Wikidata: anni a caso dell'epoca (il catalogo "italiano" resta solo iTunes IT)
-  const anniPossibili = Array.from({ length: maxY - minY + 1 }, (_, i) => minY + i);
-  const wikidataPromise = eraFilter === 'italian' ? Promise.resolve([]) :
-    Promise.all(shuffleArray(anniPossibili).slice(0, ANNI_WIKIDATA_PER_PARTITA).map(fetchFilmPerAnnoWikidata));
+  // Film da Wikidata per tutta l'epoca (il catalogo "italiano" resta solo iTunes IT)
+  const wikidataPromise = eraFilter === 'italian' ? Promise.resolve(null) : fetchFilmWikidata(minY, maxY);
 
   await Promise.all(selectedQueries.map(async (q) => {
     try {
@@ -237,8 +236,8 @@ async function fetchLiveMoviesCatalog(eraFilter) {
     } catch (e) {}
   }));
 
-  (await wikidataPromise).forEach(risposta => {
-    if (!risposta) return;
+  const risposta = await wikidataPromise;
+  if (risposta) {
     reachable = true;
     (risposta.results?.bindings || []).forEach(b => {
       const qid = (b.film?.value || '').split('/').pop();
@@ -265,7 +264,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
         plot: ''
       });
     });
-  });
+  }
 
   return { movies: liveMovies, reachable };
 }
