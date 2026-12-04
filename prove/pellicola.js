@@ -73,6 +73,7 @@ const MODO = process.argv[2] || 'offline'; // offline | online
     await page.click('#start-game-btn');
     await page.waitForSelector('#game-screen:not(.hidden)', { timeout: 30000 });
     ok(await page.evaluate(() => gameState.pool.some(m => m._live)), 'online: catalogo live aggiunto al mazzo (iTunes finto)');
+    ok(conteggio.sparql > 0 && await page.evaluate(() => gameState.pool.some(m => m._wikidataId === 'Q13412')), 'online: film per anno da Wikidata (query finta) entrano nel mazzo');
     // il mazzo ricostruito (quando si svuota) preferisce i film mai giocati
     const rimpiazzo = await page.evaluate(() => {
       const chiavi = gameState.pool.map(movieKey);
