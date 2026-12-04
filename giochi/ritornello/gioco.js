@@ -231,7 +231,18 @@
         const nomi = nomiCercati(ricerca).map(normalizza);
         return String(nomeArtista || '').split(SEPARA_ARTISTI).some(credito => nomi.includes(normalizza(credito)));
     }
-    const testoRicerca = ricerca => (ricerca.startsWith('@') ? nomiCercati(ricerca)[0] : ricerca);
+    // "Titolo / Artista": ricerca di una canzone precisa. Si tiene solo il brano con quel titolo e quell'artista
+    const SEPARA_BRANO = ' / ';
+    const eBrano = ricerca => !ricerca.startsWith('@') && ricerca.includes(SEPARA_BRANO);
+    function corrisponde(ricerca, r) {
+        if (!eBrano(ricerca)) return artistaGiusto(ricerca, r.artistName);
+        const [titolo, artista] = ricerca.split(SEPARA_BRANO);
+        return normalizza(r.trackName) === normalizza(titolo) && artistaGiusto(`@${artista}`, r.artistName);
+    }
+    const testoRicerca = ricerca => {
+        if (ricerca.startsWith('@')) return nomiCercati(ricerca)[0];
+        return eBrano(ricerca) ? ricerca.split(SEPARA_BRANO).join(' ') : ricerca;
+    };
 
     // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
     async function scaricaCatalogo(categoria) {
@@ -240,7 +251,9 @@
         // ricerche con l'anno, per gli ultimi 3 anni ("sanremo 2026", "sanremo 2025"…)
         const conAnno = (haChiave(DATI.ricercheConAnno, categoria) ? DATI.ricercheConAnno[categoria] : [])
             .flatMap(q => anniRicerca().map(anno => q.replace('{anno}', anno)));
-        const ricerche = RG.mescola([...fisse, ...conAnno]).slice(0, 6);
+        // le ricerche generiche: 6 a caso per partita; le canzoni precise ("Titolo / Artista") sono tutte
+        const tutte = [...fisse, ...conAnno];
+        const ricerche = [...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6), ...tutte.filter(eBrano)];
         const trovati = new Map();
         const annoMinimo = new Map(); // tra tutte le versioni restituite: le ristampe hanno anni successivi
         let raggiunto = false;
@@ -256,7 +269,7 @@
                 const k = chiave(b);
                 const anno = parseInt(String(r.releaseDate || '').slice(0, 4), 10);
                 if (anno && (!annoMinimo.has(k) || anno < annoMinimo.get(k))) annoMinimo.set(k, anno);
-                if (!braniOriginale(r) || trovati.has(k) || !artistaGiusto(q, r.artistName)) return;
+                if (!braniOriginale(r) || trovati.has(k) || !corrisponde(q, r)) return;
                 // nel rap le ricerche per nome trovano anche altro (salmi, canzoni pop): solo genere hip-hop/rap;
                 // nelle italiane moderne, al contrario, il rap non entra (ha la sua categoria)
                 const genereRap = /hip.?hop|rap/i.test(r.primaryGenreName || '');
@@ -1147,5 +1160,5 @@
     if (SALVATAGGIO.leggi() && RG.partita.ricaricata()) riprendi();
 
     // Per le prove automatiche
-    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto, pesca: pescaBrano, italiana: q => RICERCA_ITALIANA.test(q) };
+    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto, corrisponde, pesca: pescaBrano, italiana: q => RICERCA_ITALIANA.test(q) };
 })();

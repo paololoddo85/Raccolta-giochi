@@ -8,6 +8,8 @@
  *           "@nome" = ricerca per ARTISTA: si tengono solo i brani in cui uno degli artisti si chiama
  *           esattamente così (cercando "gaia" iTunes trova anche "Gaia Noise", cercando "salmo" i salmi).
  *           "@nome1|nome2": si cerca nome1, valgono tutti i nomi (es. "@guè|guè pequeno").
+ *           "Titolo / Artista": una CANZONE precisa (es. "Wannabe / Spice Girls"): si tiene solo quel brano.
+ *           Le categorie "Nati negli anni" usano solo queste e le ricerche generiche, niente "@artista".
  * ricercheConAnno: ricerche con "{anno}", ripetute dal gioco per gli ultimi 3 anni (a gennaio e febbraio
  *           si parte dall'anno prima)
  *           (le categorie "ultimi 10 anni" restano aggiornate da sole, anno dopo anno).
@@ -52,20 +54,36 @@ window.RITORNELLO_RICERCHE = {
             "90s number one hits", "90s eurodance hits", "90s pop hits", "2000s number one hits",
             "2000s pop hits", "@883|max pezzali", "@laura pausini", "@spice girls", "@britney spears", "@backstreet boys"
         ],
+        // "Titolo / Artista" = canzone precisa: si tiene solo quel brano (vedi corrisponde in gioco.js)
         nati70: [
             "top hits 1980s", "top hits 1990s", "80s pop hits", "90s pop hits", "pop italiano anni 80",
-            "pop italiano anni 90", "@madonna", "@duran duran", "@eurythmics", "@vasco rossi", "@eros ramazzotti",
-            "@883|max pezzali", "@laura pausini"
+            "pop italiano anni 90",
+            "Like a Prayer / Madonna", "Vogue / Madonna", "Ordinary World / Duran Duran",
+            "Here Comes the Rain Again / Eurythmics", "Sally / Vasco Rossi", "Siamo soli / Vasco Rossi",
+            "Più bella cosa / Eros Ramazzotti", "Se bastasse una canzone / Eros Ramazzotti",
+            "Strani amori / Laura Pausini", "La solitudine / Laura Pausini",
+            "Hanno ucciso l'uomo ragno / 883", "Gli anni / 883", "Wonderwall / Oasis",
+            "Smells Like Teen Spirit / Nirvana", "I Will Always Love You / Whitney Houston", "Hero / Mariah Carey"
         ],
         nati80: [
             "top hits 1990s", "90s pop hits", "2000s pop hits", "pop italiano anni 90", "hit italiane 2000",
-            "@883|max pezzali", "@ligabue", "@jovanotti", "@laura pausini", "@eros ramazzotti", "@spice girls",
-            "@backstreet boys", "@britney spears", "@tiziano ferro", "@negramaro"
+            "Wannabe / Spice Girls", "Say You'll Be There / Spice Girls", "...Baby One More Time / Britney Spears",
+            "Oops!... I Did It Again / Britney Spears", "I Want It That Way / Backstreet Boys",
+            "Everybody (Backstreet's Back) / Backstreet Boys", "Urlando contro il cielo / Ligabue",
+            "Happy hour / Ligabue", "Penso positivo / Jovanotti", "Ragazzo fortunato / Jovanotti",
+            "Strani amori / Laura Pausini", "Più bella cosa / Eros Ramazzotti", "Gli anni / 883",
+            "Sere nere / Tiziano Ferro", "Xdono / Tiziano Ferro", "Mentre tutto scorre / Negramaro",
+            "Luce (tramonti a nord est) / Elisa"
         ],
         nati90: [
             "top hits 2000s", "2000s pop hits", "hit italiane 2000", "top hits 2010s", "2010s pop hits",
-            "tormentoni estivi", "@tiziano ferro", "@elisa", "@negramaro", "@fabri fibra", "@caparezza",
-            "@lady gaga", "@rihanna", "@adele", "@shakira", "@coldplay"
+            "tormentoni estivi",
+            "Alla mia età / Tiziano Ferro", "Ti scatterò una foto / Tiziano Ferro", "Potremmo ritornare / Tiziano Ferro",
+            "Mentre tutto scorre / Negramaro", "Luce (tramonti a nord est) / Elisa",
+            "Vieni a ballare in Puglia / Caparezza", "Applausi per Fibra / Fabri Fibra", "L'essenziale / Marco Mengoni",
+            "Poker Face / Lady Gaga", "Bad Romance / Lady Gaga", "Umbrella / Rihanna", "We Found Love / Rihanna",
+            "Rolling in the Deep / Adele", "Someone Like You / Adele", "Hips Don't Lie / Shakira",
+            "Viva la Vida / Coldplay", "Firework / Katy Perry", "Happy / Pharrell Williams", "Wake Me Up / Avicii"
         ],
         recenti: [
             "2010s top hits", "2015 top hits", "2018 top hits", "2020 top hits", "2022 top hits",

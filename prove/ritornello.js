@@ -329,6 +329,21 @@ const MODO = process.argv[2] || 'online'; // online | offline
     });
     ok(new Set(artisti).size === artisti.length, `"Nati negli anni '80": un solo brano per artista in partita (${artisti.length} pescate, ${new Set(artisti).size} artisti diversi)`);
     ok(await page.evaluate(() => RITORNELLO.italiana('@tiziano ferro') && RITORNELLO.italiana('@spice girls') === false), 'ricerca "@tiziano ferro": store italiano (IT)');
+    // "Nati negli anni": niente ricerche per artista, solo canzoni precise (Titolo / Artista) e generiche
+    const senzaArtista = await page.evaluate(() => ['nati70', 'nati80', 'nati90'].every(c => {
+      const r = window.RITORNELLO_RICERCHE.ricerche[c];
+      return r.every(q => !q.startsWith('@')) && r.filter(q => q.includes(' / ')).length >= 15;
+    }));
+    ok(senzaArtista, '"Nati negli anni": niente ricerche per artista, almeno 15 canzoni precise per categoria');
+    // una canzone precisa: solo quel titolo e quell'artista, non cover o altri brani con lo stesso titolo
+    const canzoni = await page.evaluate(() => [
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Spice Girls' }),
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Cover Band' }),
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe Me', artistName: 'Spice Girls' }),
+      RITORNELLO.corrisponde('Umbrella / Rihanna', { trackName: 'Umbrella (feat. Jay-Z)', artistName: 'Rihanna feat. JAY-Z' }),
+      RITORNELLO.corrisponde('Happy hour / Ligabue', { trackName: 'Happy hour', artistName: 'Ligabue' })
+    ]);
+    ok(canzoni.join() === 'true,false,false,true,true', 'ricerca per canzone: solo quel titolo e quell\'artista (cover e titoli simili fuori)');
     await page.click('#esci');
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
     const y = new Date().getFullYear();
