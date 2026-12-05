@@ -330,7 +330,12 @@
                 const k = chiave(b);
                 const anno = parseInt(String(r.releaseDate || '').slice(0, 4), 10);
                 if (anno && (!annoMinimo.has(k) || anno < annoMinimo.get(k))) annoMinimo.set(k, anno);
-                if (!braniOriginale(r) || trovati.has(k) || !corrisponde(q, r)) return;
+                if (!braniOriginale(r) || !corrisponde(q, r)) return;
+                // la stessa canzone può arrivare da più ricerche: se una di quelle italiane la trova, è italiana
+                if (trovati.has(k)) {
+                    if (italiana && trovati.get(k).gruppo === 'int') trovati.get(k).gruppo = 'it';
+                    return;
+                }
                 // nel rap le ricerche per nome trovano anche altro (salmi, canzoni pop): solo genere hip-hop/rap;
                 // nelle italiane moderne, al contrario, il rap non entra (ha la sua categoria)
                 const genereRap = /hip.?hop|rap/i.test(r.primaryGenreName || '');

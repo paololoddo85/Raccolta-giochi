@@ -324,10 +324,11 @@ const MODO = process.argv[2] || 'online'; // online | offline
     // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
     // Wikidata: a ogni partita chiede qualche anno a caso della finestra; le canzoni trovate vanno su iTunes come "Titolo / Artista"
     if (MODO === 'online') {
+      // il catalogo arriva dopo Wikidata e iTunes: si aspetta che la canzone di Wikidata compaia
+      await page.waitForFunction(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b && b.titolo === 'Canzone Web'), null, { timeout: 15000 }).catch(() => {});
       const anniOk = wikidata.anni.length > 0 && wikidata.anni.every(a => a >= 1994 && a <= 2014);
       ok(anniOk, `"Nati negli anni '80": Wikidata interrogato solo per anni della finestra (${wikidata.anni.join(', ')})`);
-      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');
-      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
+      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
     }
     const artisti = await page.evaluate(() => {
       const nomi = [RITORNELLO.stato.brano.artista];
