@@ -33,7 +33,7 @@ Sito statico con giochi da festa da usare sul telefono (un telefono solo che pas
 - **Niente CDN a runtime**: stili, font e librerie stanno nel sito, così funziona offline.
   Le uniche richieste esterne ammesse sono i contenuti online dei giochi
   (catalogo e locandine di Pellicola, catalogo e audio di Giradischi e Ritornello) e **Wikidata**
-  (`query.wikidata.org`, SPARQL), usato solo da Ritornello per le canzoni delle categorie "Nati negli anni".
+  (`query.wikidata.org`), usato da Pellicola (verifica di anno e cast dei film) e da Ritornello (canzoni delle categorie "Nati negli anni").
 - **Mai `confirm()`, `alert()` o `prompt()`** del browser: usa `RG.conferma()` e `RG.toast()`.
 - **Mobile-first**, schermi da 360px in su; nessuno scorrimento orizzontale della pagina.
 - Carte e contenuti dei giochi stanno in **file dati separati** (`dati/*.js`), non nel codice.

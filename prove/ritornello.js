@@ -349,9 +349,12 @@ const MODO = process.argv[2] || 'online'; // online | offline
       RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Cover Band' }),
       RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe Me', artistName: 'Spice Girls' }),
       RITORNELLO.corrisponde('Umbrella / Rihanna', { trackName: 'Umbrella (feat. Jay-Z)', artistName: 'Rihanna feat. JAY-Z' }),
-      RITORNELLO.corrisponde('Happy hour / Ligabue', { trackName: 'Happy hour', artistName: 'Ligabue' })
+      RITORNELLO.corrisponde('Happy hour / Ligabue', { trackName: 'Happy hour', artistName: 'Ligabue' }),
+      RITORNELLO.corrisponde('Mrs. Robinson / Simon & Garfunkel', { trackName: 'Mrs. Robinson', artistName: 'Simon & Garfunkel' }),
+      RITORNELLO.corrisponde('Ti amo / Anna e Marco', { trackName: 'Ti amo', artistName: 'Anna e Marco' }),
+      RITORNELLO.corrisponde('@gaia', { trackName: 'Canzone', artistName: 'Gaia Noise' })
     ]);
-    ok(canzoni.join() === 'true,false,false,true,true', 'ricerca per canzone: solo quel titolo e quell\'artista (cover e titoli simili fuori)');
+    ok(canzoni.join() === 'true,false,false,true,true,true,true,false', 'ricerca per canzone: solo quel titolo e quell\'artista; artisti con "&" o "e" nel nome restano; "@gaia" non prende "Gaia Noise"');
     await page.click('#esci');
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
     const y = new Date().getFullYear();

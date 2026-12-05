@@ -229,6 +229,8 @@
     function artistaGiusto(ricerca, nomeArtista) {
         if (!ricerca.startsWith('@')) return true;
         const nomi = nomiCercati(ricerca).map(normalizza);
+        // il nome intero ("Simon & Garfunkel", "Anna e Marco") oppure uno dei crediti ("Gaia" in "Marco Mengoni & Gaia")
+        if (nomi.includes(normalizza(nomeArtista))) return true;
         return String(nomeArtista || '').split(SEPARA_ARTISTI).some(credito => nomi.includes(normalizza(credito)));
     }
     // "Titolo / Artista": ricerca di una canzone precisa. Si tiene solo il brano con quel titolo e quell'artista
