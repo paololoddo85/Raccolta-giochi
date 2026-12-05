@@ -32,7 +32,8 @@ Sito statico con giochi da festa da usare sul telefono (un telefono solo che pas
   il sito vive in una sottocartella e deve funzionare anche in locale.
 - **Niente CDN a runtime**: stili, font e librerie stanno nel sito, così funziona offline.
   Le uniche richieste esterne ammesse sono i contenuti online dei giochi
-  (catalogo e locandine di Pellicola, catalogo e audio di Giradischi e Ritornello).
+  (catalogo e locandine di Pellicola, catalogo e audio di Giradischi e Ritornello) e **Wikidata**
+  (`query.wikidata.org`, SPARQL), usato solo da Ritornello per le canzoni delle categorie "Nati negli anni".
 - **Mai `confirm()`, `alert()` o `prompt()`** del browser: usa `RG.conferma()` e `RG.toast()`.
 - **Mobile-first**, schermi da 360px in su; nessuno scorrimento orizzontale della pagina.
 - Carte e contenuti dei giochi stanno in **file dati separati** (`dati/*.js`), non nel codice.
@@ -200,7 +201,12 @@ invece la schermata iniziale con il riquadro "Partita in corso" (Riprendi / Scar
   **Ogni anno** i brani inclusi più vecchi escono da queste due categorie: per giocarle bene offline aggiungi in
   `dati/brani.js` successi italiani e rap usciti di recente (nel 2026: 34 italiani recenti senza rap, 36 rap).
   Categorie **"Nati negli anni '70 / '80 / '90"**: canzoni uscite tra i 14 e i 25 anni di chi è nato nel decennio
-  (finestre fisse: 1984–2004, 1994–2014, 2004–2024; `gioventu(...)` in `gioco.js`). Niente brani per bambini.
+  (finestre fisse: 1984–2004, 1994–2014, 2004–2024; `FINESTRE_WEB` e `senzaBimbi(...)` in `gioco.js`). Niente brani per bambini.
+  Per queste tre categorie le canzoni **non sono in un file**: a ogni partita `cercaCanzoniWeb` chiede a Wikidata
+  (`queryWikidata`: singoli con interprete, data nell'anno, almeno 8 voci su Wikipedia) tre anni a caso della finestra,
+  ne prende fino a 15 a caso e le cerca su iTunes come `Titolo / Artista` (`corrisponde` tiene solo quel brano).
+  Se Wikidata non risponde la partita va avanti con le ricerche generiche di iTunes e i brani inclusi.
+  `dati/ricerche.js` non contiene canzoni per queste categorie. Per la prova: `prove/finti-ritornello.js` risponde a Wikidata.
 
 ## Come aggiungere un nuovo gioco
 

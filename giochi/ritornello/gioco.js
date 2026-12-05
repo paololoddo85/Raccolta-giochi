@@ -245,21 +245,82 @@
     };
 
     // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
+    /* ================= CANZONI DA WIKIDATA (categorie "Nati negli anni") ================= */
+    // All'inizio della partita si chiede a Wikidata un campione di singoli nella finestra della categoria
+    // (anni a caso, solo canzoni con parecchie voci su Wikipedia). Ogni canzone poi si cerca su iTunes.
+    // Le risposte di Wikidata servono solo come termini di ricerca: i brani che arrivano al gioco sono quelli di iTunes.
+    const FINESTRE_WEB = { nati70: [1984, 2004], nati80: [1994, 2014], nati90: [2004, 2024] };
+    const CANZONI_WEB = 15; // quante canzoni di Wikidata chiedere a iTunes per partita
+    const ANNI_WEB = 3;     // da quanti anni a caso si prende il campione
+    const WIKIDATA_MS = 8000;
+
+    // Query: singoli (Q134556) con un interprete e una data d'uscita nell'anno, con almeno 8 voci su Wikipedia
+    function queryWikidata(anno) {
+        return `SELECT ?titolo ?personaLabel ?ita WHERE {
+  ?brano wdt:P31 wd:Q134556 ; wdt:P175 ?persona ; wdt:P577 ?data ;
+         wikibase:sitelinks ?voci ; rdfs:label ?titolo .
+  FILTER(?data >= "${anno}-01-01T00:00:00Z"^^xsd:dateTime && ?data < "${anno + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+  FILTER(?voci >= 8 && (LANG(?titolo) = "it" || LANG(?titolo) = "en"))
+  BIND(EXISTS { ?persona wdt:P495 wd:Q38 } AS ?ita)
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". }
+} LIMIT 80`;
+    }
+
+    // Una richiesta a Wikidata per un anno: righe { titolo, artista, ita }, oppure [] se non risponde
+    async function interrogaWikidata(anno) {
+        const controllo = new AbortController();
+        const tempo = setTimeout(() => controllo.abort(), WIKIDATA_MS);
+        try {
+            const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(queryWikidata(anno))}`;
+            const risposta = await fetch(url, { signal: controllo.signal });
+            if (!risposta.ok) return [];
+            const dati = await risposta.json();
+            return (dati.results && Array.isArray(dati.results.bindings) ? dati.results.bindings : []).map(riga => ({
+                titolo: String(riga.titolo?.value || '').trim().slice(0, 160),
+                artista: String(riga.personaLabel?.value || '').trim().slice(0, 160),
+                ita: riga.ita?.value === 'true'
+            })).filter(c => c.titolo && c.artista && !/^Q\d+$/.test(c.artista) && !c.titolo.includes(SEPARA_BRANO) && !c.artista.includes(SEPARA_BRANO));
+        } catch (e) {
+            return []; // rete assente o Wikidata lento: si va avanti con le ricerche di iTunes
+        } finally {
+            clearTimeout(tempo);
+        }
+    }
+
+    // Un campione di canzoni della categoria, scelte a caso tra quelle degli anni estratti; [] se la categoria non è questa
+    async function cercaCanzoniWeb(categoria) {
+        if (!haChiave(FINESTRE_WEB, categoria) || senzaRete()) return [];
+        const [da, a] = FINESTRE_WEB[categoria];
+        const anni = RG.mescola(Array.from({ length: a - da + 1 }, (_, i) => da + i)).slice(0, ANNI_WEB);
+        const trovate = new Map();
+        (await Promise.all(anni.map(interrogaWikidata))).flat().forEach(c => {
+            const k = chiave({ titolo: c.titolo, artista: c.artista });
+            if (!trovate.has(k)) trovate.set(k, c);
+        });
+        return RG.mescola([...trovate.values()]).slice(0, CANZONI_WEB);
+    }
+
     async function scaricaCatalogo(categoria) {
         if (senzaRete()) return null; // il telefono sa già di essere offline
         const fisse = haChiave(DATI.ricerche, categoria) ? DATI.ricerche[categoria] : DATI.ricerche.tutto;
         // ricerche con l'anno, per gli ultimi 3 anni ("sanremo 2026", "sanremo 2025"…)
         const conAnno = (haChiave(DATI.ricercheConAnno, categoria) ? DATI.ricercheConAnno[categoria] : [])
             .flatMap(q => anniRicerca().map(anno => q.replace('{anno}', anno)));
-        // le ricerche generiche: 6 a caso per partita; le canzoni precise ("Titolo / Artista") sono tutte
+        // le ricerche generiche: 6 a caso per partita; poi le canzoni trovate su Wikidata ("Titolo / Artista")
         const tutte = [...fisse, ...conAnno];
-        const ricerche = [...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6), ...tutte.filter(eBrano)];
+        const canzoni = await cercaCanzoniWeb(categoria);
+        const italianeWeb = new Set(canzoni.filter(c => c.ita).map(c => `${c.titolo} / ${c.artista}`));
+        const ricerche = [
+            ...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6),
+            ...tutte.filter(eBrano),
+            ...canzoni.map(c => `${c.titolo} / ${c.artista}`)
+        ];
         const trovati = new Map();
         const annoMinimo = new Map(); // tra tutte le versioni restituite: le ristampe hanno anni successivi
         let raggiunto = false;
 
         await Promise.all(ricerche.map(async (q) => {
-            const italiana = ['italiane', 'italiane-moderne', 'rap', 'bambini'].includes(categoria) || RICERCA_ITALIANA.test(q);
+            const italiana = ['italiane', 'italiane-moderne', 'rap', 'bambini'].includes(categoria) || RICERCA_ITALIANA.test(q) || italianeWeb.has(q);
             const risultati = await cercaItunes(testoRicerca(q), italiana ? 'IT' : 'US', 25);
             if (!risultati) return;
             raggiunto = true;

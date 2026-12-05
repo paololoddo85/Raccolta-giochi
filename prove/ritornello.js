@@ -1,5 +1,5 @@
 const { apri, ok, BASE, SHOTS } = require('./comune');
-const { finti, stato: rete, CATALOGO } = require('./finti-ritornello');
+const { finti, stato: rete, CATALOGO, wikidata } = require('./finti-ritornello');
 const MODO = process.argv[2] || 'online'; // online | offline
 (async () => {
   const { browser, page, errori } = await apri({ finti: MODO === 'online' ? finti : null });
@@ -322,6 +322,13 @@ const MODO = process.argv[2] || 'online'; // online | offline
     ok(gen80.length > 5 && gen80.every(b => b.anno >= 1994 && b.anno <= 2014 && b.gruppo !== 'bimbi'),
       `"Nati negli anni '80": solo brani del 1994-2014, niente bambini (${gen80.length} brani)`);
     // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
+    // Wikidata: a ogni partita chiede qualche anno a caso della finestra; le canzoni trovate vanno su iTunes come "Titolo / Artista"
+    if (MODO === 'online') {
+      const anniOk = wikidata.anni.length > 0 && wikidata.anni.every(a => a >= 1994 && a <= 2014);
+      ok(anniOk, `"Nati negli anni '80": Wikidata interrogato solo per anni della finestra (${wikidata.anni.join(', ')})`);
+      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');
+      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
+    }
     const artisti = await page.evaluate(() => {
       const nomi = [RITORNELLO.stato.brano.artista];
       for (let n = 0; n < 40; n++) nomi.push(RITORNELLO.pesca().artista);
@@ -329,12 +336,12 @@ const MODO = process.argv[2] || 'online'; // online | offline
     });
     ok(new Set(artisti).size === artisti.length, `"Nati negli anni '80": un solo brano per artista in partita (${artisti.length} pescate, ${new Set(artisti).size} artisti diversi)`);
     ok(await page.evaluate(() => RITORNELLO.italiana('@tiziano ferro') && RITORNELLO.italiana('@spice girls') === false), 'ricerca "@tiziano ferro": store italiano (IT)');
-    // "Nati negli anni": niente ricerche per artista, solo canzoni precise (Titolo / Artista) e generiche
-    const senzaArtista = await page.evaluate(() => ['nati70', 'nati80', 'nati90'].every(c => {
+    // "Nati negli anni": nessuna canzone scritta nel file (arrivano da Wikidata), solo ricerche generiche
+    const senzaElenco = await page.evaluate(() => ['nati70', 'nati80', 'nati90'].every(c => {
       const r = window.RITORNELLO_RICERCHE.ricerche[c];
-      return r.every(q => !q.startsWith('@')) && r.filter(q => q.includes(' / ')).length >= 15;
+      return r.every(q => !q.startsWith('@') && !q.includes(' / '));
     }));
-    ok(senzaArtista, '"Nati negli anni": niente ricerche per artista, almeno 15 canzoni precise per categoria');
+    ok(senzaElenco, '"Nati negli anni": nessun elenco di canzoni nel file, solo ricerche generiche');
     // una canzone precisa: solo quel titolo e quell'artista, non cover o altri brani con lo stesso titolo
     const canzoni = await page.evaluate(() => [
       RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Spice Girls' }),
