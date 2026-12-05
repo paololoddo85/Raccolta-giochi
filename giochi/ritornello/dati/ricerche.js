@@ -8,6 +8,8 @@
  *           "@nome" = ricerca per ARTISTA: si tengono solo i brani in cui uno degli artisti si chiama
  *           esattamente così (cercando "gaia" iTunes trova anche "Gaia Noise", cercando "salmo" i salmi).
  *           "@nome1|nome2": si cerca nome1, valgono tutti i nomi (es. "@guè|guè pequeno").
+ *           "Titolo / Artista": una CANZONE precisa (es. "Wannabe / Spice Girls"): si tiene solo quel brano.
+ *           Le canzoni di "Nati negli anni" vengono da Wikidata (gioco.js) e si cercano così, come "Titolo / Artista".
  * ricercheConAnno: ricerche con "{anno}", ripetute dal gioco per gli ultimi 3 anni (a gennaio e febbraio
  *           si parte dall'anno prima)
  *           (le categorie "ultimi 10 anni" restano aggiornate da sole, anno dopo anno).
@@ -52,20 +54,18 @@ window.RITORNELLO_RICERCHE = {
             "90s number one hits", "90s eurodance hits", "90s pop hits", "2000s number one hits",
             "2000s pop hits", "@883|max pezzali", "@laura pausini", "@spice girls", "@britney spears", "@backstreet boys"
         ],
+        // Le categorie "Nati negli anni" non hanno canzoni scritte qui: le canzoni arrivano da Wikidata
+        // all'inizio della partita (vedi gioco.js, cercaCanzoniWeb). Qui solo ricerche generiche.
         nati70: [
             "top hits 1980s", "top hits 1990s", "80s pop hits", "90s pop hits", "pop italiano anni 80",
-            "pop italiano anni 90", "@madonna", "@duran duran", "@eurythmics", "@vasco rossi", "@eros ramazzotti",
-            "@883|max pezzali", "@laura pausini"
+            "pop italiano anni 90"
         ],
         nati80: [
-            "top hits 1990s", "90s pop hits", "2000s pop hits", "pop italiano anni 90", "hit italiane 2000",
-            "@883|max pezzali", "@ligabue", "@jovanotti", "@laura pausini", "@eros ramazzotti", "@spice girls",
-            "@backstreet boys", "@britney spears", "@tiziano ferro", "@negramaro"
+            "top hits 1990s", "90s pop hits", "2000s pop hits", "pop italiano anni 90", "hit italiane 2000"
         ],
         nati90: [
             "top hits 2000s", "2000s pop hits", "hit italiane 2000", "top hits 2010s", "2010s pop hits",
-            "tormentoni estivi", "@tiziano ferro", "@elisa", "@negramaro", "@fabri fibra", "@caparezza",
-            "@lady gaga", "@rihanna", "@adele", "@shakira", "@coldplay"
+            "tormentoni estivi"
         ],
         recenti: [
             "2010s top hits", "2015 top hits", "2018 top hits", "2020 top hits", "2022 top hits",

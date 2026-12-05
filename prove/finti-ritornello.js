@@ -31,11 +31,16 @@ CATALOGO.push(brano(6100, 'Pensare male', 'The Kolors & Elodie', 2021));
 CATALOGO.push(brano(6102, 'Sesso e samba', 'Tony Effe & Gaia', new Date().getFullYear() - 2, { primaryGenreName: 'Pop' }));
 // "Lamborghini" scritto come su iTunes dal 2021 ("Guè"); il brano incluso ha "Guè e Sfera Ebbasta"
 CATALOGO.push(brano(6101, 'Lamborghini', 'Guè Pequeno', 2017, { primaryGenreName: 'Hip-Hop/Rap' }));
+// canzone che Wikidata propone per "Nati negli anni": iTunes la trova per "Titolo / Artista"
+CATALOGO.push(brano(6300, 'Canzone Web', 'Gruppo Web', 2008, { primaryGenreName: 'Pop' }));
+// Wikidata finto: risponde sempre con gli stessi singoli, qualunque sia la finestra; "Canzone Web" è italiana
+const CANZONI_WIKIDATA = [{ titolo: 'Canzone Web', personaLabel: 'Gruppo Web', ita: 'true' }, { titolo: 'Wannabe', personaLabel: 'Spice Girls', ita: 'false' }];
+const wikidata = { richieste: 0, intervalli: [], fallisce: false }; // intervalli: [primo anno, ultimo anno] della query
 function jsonp(route, data) {
   const cb = new URL(route.request().url()).searchParams.get('callback');
   return route.fulfill({ status: 200, contentType: 'text/javascript', body: `${cb}(${JSON.stringify(data)});` });
 }
-module.exports = { stato, CATALOGO, async finti(context) {
+module.exports = { stato, CATALOGO, wikidata, async finti(context) {
   await context.route(/itunes\.apple\.com\/search/, route => {
     if (!stato.rete) return route.abort();
     const u = new URL(route.request().url());
@@ -53,6 +58,15 @@ module.exports = { stato, CATALOGO, async finti(context) {
       return jsonp(route, { results: [brano(6200, 'Canzone di Gaia', 'Gaia', anno), brano(6201, 'Canzone in coppia', 'Marco Mengoni & Gaia', anno), brano(6202, 'Noise Song', 'Gaia Noise', anno)] });
     }
     return jsonp(route, { resultCount: CATALOGO.length, results: CATALOGO });
+  });
+  await context.route(/query\.wikidata\.org\/sparql/, route => {
+    if (!stato.rete || wikidata.fallisce) return route.abort();
+    wikidata.richieste++;
+    const q = new URL(route.request().url()).searchParams.get('query') || '';
+    const date = [...q.matchAll(/"(\d{4})-01-01/g)].map(m => Number(m[1]));
+    wikidata.intervalli.push([date[0], date[1] - 1]); // la seconda data è l'anno dopo l'ultimo
+    const bindings = CANZONI_WIKIDATA.map(c => ({ titolo: { value: c.titolo }, personaLabel: { value: c.personaLabel }, ita: { value: c.ita } }));
+    return route.fulfill({ status: 200, contentType: 'application/sparql-results+json', headers: CORS, body: JSON.stringify({ results: { bindings } }) });
   });
   await context.route(/audio-ssl\.itunes\.apple\.com/, route => {
     if (!stato.rete) return route.abort();
