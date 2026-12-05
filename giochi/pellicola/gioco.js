@@ -151,6 +151,32 @@ function fetchITunesLookup(id, country = 'it') {
   return jsonp(`https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&country=${country}`);
 }
 
+// Film da Wikidata su tutto il range dell'epoca. iTunes cerca per parole e ripete sempre i titoli più noti
+// di pochi registi; qui si chiede una lista casuale di film abbastanza noti (almeno 15 pagine Wikipedia).
+const FILM_WIKIDATA_PER_PARTITA = 80;
+const PAGINE_MINIME_WIKIDATA = 15;
+
+// Risposta della query SPARQL per l'epoca, oppure null se Wikidata non risponde
+async function fetchFilmWikidata(minY, maxY) {
+  const query = `SELECT ?film ?label ?date WHERE {
+  ?film wdt:P31 wd:Q11424 ; wdt:P577 ?date ; wikibase:sitelinks ?sitelinks .
+  FILTER(?sitelinks >= ${PAGINE_MINIME_WIKIDATA})
+  FILTER(?date >= "${minY}-01-01T00:00:00Z"^^xsd:dateTime && ?date < "${maxY + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+  ?film rdfs:label ?label . FILTER(LANG(?label) = "en")
+} ORDER BY RAND() LIMIT ${FILM_WIKIDATA_PER_PARTITA}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, { signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function cleanITunesTitle(title) {
   return (title || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
 }
@@ -165,6 +191,9 @@ async function fetchLiveMoviesCatalog(eraFilter) {
   // Il telefono sa già di essere offline: inutile aspettare le ricerche
   if (navigator.onLine === false) return { movies: liveMovies, reachable: false };
   let reachable = false;
+
+  // Film da Wikidata per tutta l'epoca (il catalogo "italiano" resta solo iTunes IT)
+  const wikidataPromise = eraFilter === 'italian' ? Promise.resolve(null) : fetchFilmWikidata(minY, maxY);
 
   await Promise.all(selectedQueries.map(async (q) => {
     try {
@@ -206,6 +235,36 @@ async function fetchLiveMoviesCatalog(eraFilter) {
       });
     } catch (e) {}
   }));
+
+  const risposta = await wikidataPromise;
+  if (risposta) {
+    reachable = true;
+    (risposta.results?.bindings || []).forEach(b => {
+      const qid = (b.film?.value || '').split('/').pop();
+      const label = (b.label?.value || '').trim();
+      const year = parseInt((b.date?.value || '').slice(0, 4), 10);
+      if (!/^Q\d+$/.test(qid) || !label || isNaN(year) || year < minY || year > maxY) return;
+
+      const dedupeKey = `${normalizeTitle(label)}__${year}`;
+      if (seenKeys.has(dedupeKey)) return;
+      seenKeys.add(dedupeKey);
+
+      liveMovies.push({
+        id: `wd_${qid}`,
+        _live: true,
+        _wikidataId: qid,
+        itTitle: label,
+        originalTitle: label,
+        year,
+        _annoCatalogo: year,
+        category: 'intl',
+        director: '',
+        genre: 'Cinema',
+        cast: '',
+        plot: ''
+      });
+    });
+  }
 
   return { movies: liveMovies, reachable };
 }
@@ -355,7 +414,8 @@ async function doEnrichLiveMovie(movie) {
   let gotItalianTitle = movie._country === 'it';
 
   // 1. Scheda dello store italiano: titolo, trama e genere in italiano
-  if (movie._country !== 'it') {
+  // Solo i film presi da iTunes hanno una scheda da cui leggere il titolo italiano
+  if (movie._country !== 'it' && movie._trackId) {
     const res = (await fetchITunesLookup(movie._trackId, 'it')) || [];
     const it = res.find(r => r.trackId === movie._trackId) || res[0];
     if (it) {
