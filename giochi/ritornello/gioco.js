@@ -230,8 +230,8 @@
         if (!ricerca.startsWith('@')) return true;
         const nomi = nomiCercati(ricerca).map(normalizza);
         // il nome intero ("Simon & Garfunkel", "Anna e Marco") oppure uno dei crediti ("Gaia" in "Marco Mengoni & Gaia")
-        if (nomi.includes(normalizza(nomeArtista))) return true;
-        return String(nomeArtista || '').split(SEPARA_ARTISTI).some(credito => nomi.includes(normalizza(credito)));
+        const testo = String(nomeArtista || '');
+        return [testo, ...testo.split(SEPARA_ARTISTI)].some(nome => nomi.includes(normalizza(nome)));
     }
     // "Titolo / Artista": ricerca di una canzone precisa. Si tiene solo il brano con quel titolo e quell'artista
     const SEPARA_BRANO = ' / ';
@@ -246,7 +246,6 @@
         return eBrano(ricerca) ? ricerca.split(SEPARA_BRANO).join(' ') : ricerca;
     };
 
-    // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
     /* ================= CANZONI DA WIKIDATA (categorie "Nati negli anni") ================= */
     // All'inizio della partita si chiede a Wikidata una sola volta i singoli di tutta la finestra della categoria
     // (solo canzoni con parecchie voci su Wikipedia, fino a 300). Da lì si scelgono a caso 15 canzoni, che si cercano su iTunes.
@@ -301,6 +300,7 @@
         return RG.mescola([...trovate.values()]).slice(0, CANZONI_WEB);
     }
 
+    // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
     async function scaricaCatalogo(categoria) {
         if (senzaRete()) return null; // il telefono sa già di essere offline
         const fisse = haChiave(DATI.ricerche, categoria) ? DATI.ricerche[categoria] : DATI.ricerche.tutto;
@@ -310,12 +310,9 @@
         // le ricerche generiche: 6 a caso per partita; poi le canzoni trovate su Wikidata ("Titolo / Artista")
         const tutte = [...fisse, ...conAnno];
         const canzoni = await cercaCanzoniWeb(categoria);
-        const italianeWeb = new Set(canzoni.filter(c => c.ita).map(c => `${c.titolo} / ${c.artista}`));
-        const ricerche = [
-            ...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6),
-            ...tutte.filter(eBrano),
-            ...canzoni.map(c => `${c.titolo} / ${c.artista}`)
-        ];
+        const titoloArtista = c => `${c.titolo}${SEPARA_BRANO}${c.artista}`;
+        const italianeWeb = new Set(canzoni.filter(c => c.ita).map(titoloArtista));
+        const ricerche = [...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6), ...tutte.filter(eBrano), ...canzoni.map(titoloArtista)];
         const trovati = new Map();
         const annoMinimo = new Map(); // tra tutte le versioni restituite: le ristampe hanno anni successivi
         let raggiunto = false;

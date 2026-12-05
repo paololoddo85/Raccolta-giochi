@@ -33,7 +33,7 @@ CATALOGO.push(brano(6102, 'Sesso e samba', 'Tony Effe & Gaia', new Date().getFul
 CATALOGO.push(brano(6101, 'Lamborghini', 'Guè Pequeno', 2017, { primaryGenreName: 'Hip-Hop/Rap' }));
 // canzone che Wikidata propone per "Nati negli anni": iTunes la trova per "Titolo / Artista"
 CATALOGO.push(brano(6300, 'Canzone Web', 'Gruppo Web', 2008, { primaryGenreName: 'Pop' }));
-// Wikidata finto: singoli per anno (la query contiene l'anno richiesto); "Canzone Web" è italiana
+// Wikidata finto: risponde sempre con gli stessi singoli, qualunque sia la finestra; "Canzone Web" è italiana
 const CANZONI_WIKIDATA = [{ titolo: 'Canzone Web', personaLabel: 'Gruppo Web', ita: 'true' }, { titolo: 'Wannabe', personaLabel: 'Spice Girls', ita: 'false' }];
 const wikidata = { richieste: 0, intervalli: [], fallisce: false }; // intervalli: [primo anno, ultimo anno] della query
 function jsonp(route, data) {

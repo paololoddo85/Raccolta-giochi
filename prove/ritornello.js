@@ -92,7 +92,8 @@ const MODO = process.argv[2] || 'online'; // online | offline
     }
 
     // Catalogo online: i brani da scartare non entrano nel mazzo
-    const mazzo = await page.evaluate(() => RITORNELLO.mazzo().map(b => b.titolo + '|' + b.anno + '|' + b.anteprima));
+    // il brano già pescato (stato.brano) non sta più nel mazzo: si controlla insieme al mazzo
+    const mazzo = await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].filter(Boolean).map(b => b.titolo + '|' + b.anno + '|' + b.anteprima));
     ok(mazzo.some(b => b.startsWith('Brano Online')), 'online: i brani del catalogo iTunes entrano nel mazzo');
     ok(!mazzo.some(b => /\/finto\/600[1-4]\.m4a$/.test(b) || b.startsWith('Senza https|')), 'versioni live, compilation, karaoke e anteprime non https scartate');
     ok(mazzo.some(b => b.startsWith('Ristampa|1975|')), 'ristampa: si usa l\'anno della versione più vecchia');
@@ -321,15 +322,16 @@ const MODO = process.argv[2] || 'online'; // online | offline
     const gen80 = await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()]);
     ok(gen80.length > 5 && gen80.every(b => b.anno >= 1994 && b.anno <= 2014 && b.gruppo !== 'bimbi'),
       `"Nati negli anni '80": solo brani del 1994-2014, niente bambini (${gen80.length} brani)`);
-    // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
-    // Wikidata: a ogni partita chiede qualche anno a caso della finestra; le canzoni trovate vanno su iTunes come "Titolo / Artista"
+    // Wikidata: una sola richiesta per la finestra della categoria; le canzoni scelte vanno su iTunes come "Titolo / Artista"
     if (MODO === 'online') {
       // il catalogo arriva dopo Wikidata e iTunes: si aspetta che la canzone di Wikidata compaia
       await page.waitForFunction(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b && b.titolo === 'Canzone Web'), null, { timeout: 15000 }).catch(() => {});
       const intervalloOk = wikidata.intervalli.length > 0 && wikidata.intervalli.every(([da, a]) => da === 1994 && a === 2014);
       ok(intervalloOk, `"Nati negli anni '80": Wikidata interrogato una volta sulla finestra 1994-2014 (${JSON.stringify(wikidata.intervalli)})`);
-      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
+      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');
+      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
     }
+    // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
     const artisti = await page.evaluate(() => {
       const nomi = [RITORNELLO.stato.brano.artista];
       for (let n = 0; n < 40; n++) nomi.push(RITORNELLO.pesca().artista);
