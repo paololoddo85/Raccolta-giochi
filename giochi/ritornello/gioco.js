@@ -220,7 +220,7 @@
         return anno >= 1940 && anno <= ANNO_CORRENTE + 1;
     }
 
-    const RICERCA_ITALIANA = /ital|sanremo|tormentoni|vasco|battisti|mina|celentano|pausini|ramazzotti|jovanotti|883|dalla|ligabue|maneskin|mahmood|d'avena|zecchino|vanni|bambini|disney/i;
+    const RICERCA_ITALIANA = /ital|sanremo|tormentoni|vasco|tiziano|battisti|mina|celentano|pausini|ramazzotti|jovanotti|883|dalla|ligabue|maneskin|mahmood|d'avena|zecchino|vanni|bambini|disney/i;
 
     // "@nome" nelle ricerche = ricerca per artista: si tiene il brano solo se uno dei suoi artisti si chiama
     // esattamente così ("@gaia" tiene Gaia e "Marco Mengoni & Gaia", non "Gaia Noise"; "@salmo" non tiene i salmi).
@@ -229,24 +229,99 @@
     function artistaGiusto(ricerca, nomeArtista) {
         if (!ricerca.startsWith('@')) return true;
         const nomi = nomiCercati(ricerca).map(normalizza);
+        // il nome intero ("Simon & Garfunkel", "Anna e Marco") oppure uno dei crediti ("Gaia" in "Marco Mengoni & Gaia")
+        if (nomi.includes(normalizza(nomeArtista))) return true;
         return String(nomeArtista || '').split(SEPARA_ARTISTI).some(credito => nomi.includes(normalizza(credito)));
     }
-    const testoRicerca = ricerca => (ricerca.startsWith('@') ? nomiCercati(ricerca)[0] : ricerca);
+    // "Titolo / Artista": ricerca di una canzone precisa. Si tiene solo il brano con quel titolo e quell'artista
+    const SEPARA_BRANO = ' / ';
+    const eBrano = ricerca => !ricerca.startsWith('@') && ricerca.includes(SEPARA_BRANO);
+    function corrisponde(ricerca, r) {
+        if (!eBrano(ricerca)) return artistaGiusto(ricerca, r.artistName);
+        const [titolo, artista] = ricerca.split(SEPARA_BRANO);
+        return normalizza(r.trackName) === normalizza(titolo) && artistaGiusto(`@${artista}`, r.artistName);
+    }
+    const testoRicerca = ricerca => {
+        if (ricerca.startsWith('@')) return nomiCercati(ricerca)[0];
+        return eBrano(ricerca) ? ricerca.split(SEPARA_BRANO).join(' ') : ricerca;
+    };
 
     // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
+    /* ================= CANZONI DA WIKIDATA (categorie "Nati negli anni") ================= */
+    // All'inizio della partita si chiede a Wikidata una sola volta i singoli di tutta la finestra della categoria
+    // (solo canzoni con parecchie voci su Wikipedia, fino a 300). Da lì si scelgono a caso 15 canzoni, che si cercano su iTunes.
+    // Le risposte di Wikidata servono solo come termini di ricerca: i brani che arrivano al gioco sono quelli di iTunes.
+    const FINESTRE_WEB = { nati70: [1984, 2004], nati80: [1994, 2014], nati90: [2004, 2024] };
+    const CANZONI_WEB = 15;  // quante canzoni scelte a caso si cercano su iTunes per partita
+    const LIMITE_WEB = 300;  // righe massime che Wikidata restituisce per la finestra
+    const WIKIDATA_MS = 8000;
+
+    // Query: singoli (Q134556) con un interprete e una data d'uscita nella finestra, con almeno 8 voci su Wikipedia
+    function queryWikidata(da, a) {
+        return `SELECT ?titolo ?personaLabel ?ita WHERE {
+  ?brano wdt:P31 wd:Q134556 ; wdt:P175 ?persona ; wdt:P577 ?data ;
+         wikibase:sitelinks ?voci ; rdfs:label ?titolo .
+  FILTER(?data >= "${da}-01-01T00:00:00Z"^^xsd:dateTime && ?data < "${a + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+  FILTER(?voci >= 8 && (LANG(?titolo) = "it" || LANG(?titolo) = "en"))
+  BIND(EXISTS { ?persona wdt:P495 wd:Q38 } AS ?ita)
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". }
+} LIMIT ${LIMITE_WEB}`;
+    }
+
+    // Una richiesta a Wikidata per la finestra: righe { titolo, artista, ita }, oppure [] se non risponde
+    async function interrogaWikidata(da, a) {
+        const controllo = new AbortController();
+        const tempo = setTimeout(() => controllo.abort(), WIKIDATA_MS);
+        try {
+            const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(queryWikidata(da, a))}`;
+            const risposta = await fetch(url, { signal: controllo.signal });
+            if (!risposta.ok) return [];
+            const dati = await risposta.json();
+            return (dati.results && Array.isArray(dati.results.bindings) ? dati.results.bindings : []).map(riga => ({
+                titolo: String(riga.titolo?.value || '').trim().slice(0, 160),
+                artista: String(riga.personaLabel?.value || '').trim().slice(0, 160),
+                ita: riga.ita?.value === 'true'
+            })).filter(c => c.titolo && c.artista && !/^Q\d+$/.test(c.artista) && !c.titolo.includes(SEPARA_BRANO) && !c.artista.includes(SEPARA_BRANO));
+        } catch (e) {
+            return []; // rete assente o Wikidata lento: si va avanti con le ricerche di iTunes
+        } finally {
+            clearTimeout(tempo);
+        }
+    }
+
+    // Un campione di canzoni della categoria, scelte a caso tra quelle della finestra; [] se la categoria non è questa
+    async function cercaCanzoniWeb(categoria) {
+        if (!haChiave(FINESTRE_WEB, categoria) || senzaRete()) return [];
+        const [da, a] = FINESTRE_WEB[categoria];
+        const trovate = new Map();
+        (await interrogaWikidata(da, a)).forEach(c => {
+            const k = chiave({ titolo: c.titolo, artista: c.artista });
+            if (!trovate.has(k)) trovate.set(k, c);
+        });
+        return RG.mescola([...trovate.values()]).slice(0, CANZONI_WEB);
+    }
+
     async function scaricaCatalogo(categoria) {
         if (senzaRete()) return null; // il telefono sa già di essere offline
         const fisse = haChiave(DATI.ricerche, categoria) ? DATI.ricerche[categoria] : DATI.ricerche.tutto;
         // ricerche con l'anno, per gli ultimi 3 anni ("sanremo 2026", "sanremo 2025"…)
         const conAnno = (haChiave(DATI.ricercheConAnno, categoria) ? DATI.ricercheConAnno[categoria] : [])
             .flatMap(q => anniRicerca().map(anno => q.replace('{anno}', anno)));
-        const ricerche = RG.mescola([...fisse, ...conAnno]).slice(0, 6);
+        // le ricerche generiche: 6 a caso per partita; poi le canzoni trovate su Wikidata ("Titolo / Artista")
+        const tutte = [...fisse, ...conAnno];
+        const canzoni = await cercaCanzoniWeb(categoria);
+        const italianeWeb = new Set(canzoni.filter(c => c.ita).map(c => `${c.titolo} / ${c.artista}`));
+        const ricerche = [
+            ...RG.mescola(tutte.filter(q => !eBrano(q))).slice(0, 6),
+            ...tutte.filter(eBrano),
+            ...canzoni.map(c => `${c.titolo} / ${c.artista}`)
+        ];
         const trovati = new Map();
         const annoMinimo = new Map(); // tra tutte le versioni restituite: le ristampe hanno anni successivi
         let raggiunto = false;
 
         await Promise.all(ricerche.map(async (q) => {
-            const italiana = ['italiane', 'italiane-moderne', 'rap', 'bambini'].includes(categoria) || RICERCA_ITALIANA.test(q);
+            const italiana = ['italiane', 'italiane-moderne', 'rap', 'bambini'].includes(categoria) || RICERCA_ITALIANA.test(q) || italianeWeb.has(q);
             const risultati = await cercaItunes(testoRicerca(q), italiana ? 'IT' : 'US', 25);
             if (!risultati) return;
             raggiunto = true;
@@ -256,7 +331,12 @@
                 const k = chiave(b);
                 const anno = parseInt(String(r.releaseDate || '').slice(0, 4), 10);
                 if (anno && (!annoMinimo.has(k) || anno < annoMinimo.get(k))) annoMinimo.set(k, anno);
-                if (!braniOriginale(r) || trovati.has(k) || !artistaGiusto(q, r.artistName)) return;
+                if (!braniOriginale(r) || !corrisponde(q, r)) return;
+                // la stessa canzone può arrivare da più ricerche: se una di quelle italiane la trova, è italiana
+                if (trovati.has(k)) {
+                    if (italiana && trovati.get(k).gruppo === 'int') trovati.get(k).gruppo = 'it';
+                    return;
+                }
                 // nel rap le ricerche per nome trovano anche altro (salmi, canzoni pop): solo genere hip-hop/rap;
                 // nelle italiane moderne, al contrario, il rap non entra (ha la sua categoria)
                 const genereRap = /hip.?hop|rap/i.test(r.primaryGenreName || '');
@@ -346,13 +426,31 @@
         ];
     }
 
+    // Artisti già usciti in questa partita: le chiavi di stato.usati finiscono con "__artista"
+    // (titolo e artista sono normalizzati, quindi "__" non compare dentro ai due pezzi)
+    function artistiUsati() {
+        return new Set(stato.usati.map(k => String(k).split('__').pop()));
+    }
+
+    // Un solo brano per artista in ogni partita: si pesca dal fondo del mazzo il primo brano di un artista nuovo
+    function indiceLibero() {
+        const giaUsciti = artistiUsati();
+        for (let i = mazzo.length - 1; i >= 0; i--) {
+            if (!giaUsciti.has(artistaPrincipale(mazzo[i].artista))) return i;
+        }
+        return -1;
+    }
+
     function pescaBrano() {
-        if (!mazzo.length) {
+        let i = indiceLibero();
+        if (i === -1) {
+            // brani finiti, o restano solo artisti già usciti: si ricomincia dal mazzo intero
             stato.usati = [];
             preparaMazzo();
             RG.toast('Brani finiti: si ricomincia dal mazzo intero.', 'info');
+            i = indiceLibero();
         }
-        const brano = mazzo.pop() || { ...(RISERVA.find(filtroCategoria()) || RISERVA[0]) };
+        const brano = i === -1 ? { ...(RISERVA.find(filtroCategoria()) || RISERVA[0]) } : mazzo.splice(i, 1)[0];
         stato.usati.push(chiave(brano));
         segnaCantato(brano);
         pescatiNelTurno.push(brano);
@@ -1129,5 +1227,5 @@
     if (SALVATAGGIO.leggi() && RG.partita.ricaricata()) riprendi();
 
     // Per le prove automatiche
-    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto };
+    window.RITORNELLO = { stato, vincitrice, mazzo: () => mazzo, timer: () => timer, SALVATAGGIO, inclusi: c => RISERVA.filter(CATEGORIE[c]).length, artistaGiusto, corrisponde, pesca: pescaBrano, italiana: q => RICERCA_ITALIANA.test(q) };
 })();

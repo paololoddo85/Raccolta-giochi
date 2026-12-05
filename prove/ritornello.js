@@ -1,5 +1,5 @@
 const { apri, ok, BASE, SHOTS } = require('./comune');
-const { finti, stato: rete, CATALOGO } = require('./finti-ritornello');
+const { finti, stato: rete, CATALOGO, wikidata } = require('./finti-ritornello');
 const MODO = process.argv[2] || 'online'; // online | offline
 (async () => {
   const { browser, page, errori } = await apri({ finti: MODO === 'online' ? finti : null });
@@ -321,6 +321,40 @@ const MODO = process.argv[2] || 'online'; // online | offline
     const gen80 = await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()]);
     ok(gen80.length > 5 && gen80.every(b => b.anno >= 1994 && b.anno <= 2014 && b.gruppo !== 'bimbi'),
       `"Nati negli anni '80": solo brani del 1994-2014, niente bambini (${gen80.length} brani)`);
+    // un solo brano per artista in una partita: 40 pescate di seguito, nessun artista due volte (il pool ne ha 51)
+    // Wikidata: a ogni partita chiede qualche anno a caso della finestra; le canzoni trovate vanno su iTunes come "Titolo / Artista"
+    if (MODO === 'online') {
+      // il catalogo arriva dopo Wikidata e iTunes: si aspetta che la canzone di Wikidata compaia
+      await page.waitForFunction(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b && b.titolo === 'Canzone Web'), null, { timeout: 15000 }).catch(() => {});
+      const intervalloOk = wikidata.intervalli.length > 0 && wikidata.intervalli.every(([da, a]) => da === 1994 && a === 2014);
+      ok(intervalloOk, `"Nati negli anni '80": Wikidata interrogato una volta sulla finestra 1994-2014 (${JSON.stringify(wikidata.intervalli)})`);
+      ok(rete.termini.includes('Canzone Web Gruppo Web'), 'canzone da Wikidata cercata su iTunes come "Titolo / Artista"');      ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].some(b => b.titolo === 'Canzone Web' && b.gruppo === 'it')), 'la canzone di Wikidata entra nel mazzo, con il gruppo italiano');
+    }
+    const artisti = await page.evaluate(() => {
+      const nomi = [RITORNELLO.stato.brano.artista];
+      for (let n = 0; n < 40; n++) nomi.push(RITORNELLO.pesca().artista);
+      return nomi.map(a => a.split(/\s+(?:ft\.?|feat\.?|featuring|x|e|ed|and)\s+|&|,|\//i)[0].trim().toLowerCase());
+    });
+    ok(new Set(artisti).size === artisti.length, `"Nati negli anni '80": un solo brano per artista in partita (${artisti.length} pescate, ${new Set(artisti).size} artisti diversi)`);
+    ok(await page.evaluate(() => RITORNELLO.italiana('@tiziano ferro') && RITORNELLO.italiana('@spice girls') === false), 'ricerca "@tiziano ferro": store italiano (IT)');
+    // "Nati negli anni": nessuna canzone scritta nel file (arrivano da Wikidata), solo ricerche generiche
+    const senzaElenco = await page.evaluate(() => ['nati70', 'nati80', 'nati90'].every(c => {
+      const r = window.RITORNELLO_RICERCHE.ricerche[c];
+      return r.every(q => !q.startsWith('@') && !q.includes(' / '));
+    }));
+    ok(senzaElenco, '"Nati negli anni": nessun elenco di canzoni nel file, solo ricerche generiche');
+    // una canzone precisa: solo quel titolo e quell'artista, non cover o altri brani con lo stesso titolo
+    const canzoni = await page.evaluate(() => [
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Spice Girls' }),
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe', artistName: 'Cover Band' }),
+      RITORNELLO.corrisponde('Wannabe / Spice Girls', { trackName: 'Wannabe Me', artistName: 'Spice Girls' }),
+      RITORNELLO.corrisponde('Umbrella / Rihanna', { trackName: 'Umbrella (feat. Jay-Z)', artistName: 'Rihanna feat. JAY-Z' }),
+      RITORNELLO.corrisponde('Happy hour / Ligabue', { trackName: 'Happy hour', artistName: 'Ligabue' }),
+      RITORNELLO.corrisponde('Mrs. Robinson / Simon & Garfunkel', { trackName: 'Mrs. Robinson', artistName: 'Simon & Garfunkel' }),
+      RITORNELLO.corrisponde('Ti amo / Anna e Marco', { trackName: 'Ti amo', artistName: 'Anna e Marco' }),
+      RITORNELLO.corrisponde('@gaia', { trackName: 'Canzone', artistName: 'Gaia Noise' })
+    ]);
+    ok(canzoni.join() === 'true,false,false,true,true,true,true,false', 'ricerca per canzone: solo quel titolo e quell\'artista; artisti con "&" o "e" nel nome restano; "@gaia" non prende "Gaia Noise"');
     await page.click('#esci');
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, 'nessuno scorrimento orizzontale');
     const y = new Date().getFullYear();
