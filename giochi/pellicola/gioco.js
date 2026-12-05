@@ -156,6 +156,17 @@ function fetchITunesLookup(id, country = 'it') {
 const FILM_WIKIDATA_PER_PARTITA = 80;
 const PAGINE_MINIME_WIKIDATA = 15;
 
+// Diagnostica dei film online: cosa è arrivato e perché un film non è entrato.
+// Visibile nel toast a inizio partita (riepilogo) e in console (oggetto completo).
+const DIAGNOSTICA = { wikidata: 'non provato', itunesRisposte: 0, live: 0, enrichTentati: 0, enrichOk: 0, motivi: {} };
+function registraMotivo(motivo) {
+  DIAGNOSTICA.motivi[motivo] = (DIAGNOSTICA.motivi[motivo] || 0) + 1;
+}
+function riepilogoDiagnostica() {
+  const motivi = Object.entries(DIAGNOSTICA.motivi).map(([m, n]) => `${m}: ${n}`).join(' · ') || 'nessuno';
+  return `Online — iTunes: ${DIAGNOSTICA.itunesRisposte} risposte, ${DIAGNOSTICA.live} film · Wikidata: ${DIAGNOSTICA.wikidata} · arricchiti ${DIAGNOSTICA.enrichOk}/${DIAGNOSTICA.enrichTentati} · scartati: ${motivi}`;
+}
+
 // Risposta della query SPARQL per l'epoca, oppure null se Wikidata non risponde
 async function fetchFilmWikidata(minY, maxY) {
   const query = `SELECT ?film ?label ?date WHERE {
@@ -168,9 +179,12 @@ async function fetchFilmWikidata(minY, maxY) {
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, { signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.json();
+    if (!res.ok) { DIAGNOSTICA.wikidata = `risposta ${res.status}`; return null; }
+    const dati = await res.json();
+    DIAGNOSTICA.wikidata = `ok (${dati.results?.bindings?.length ?? 0} film)`;
+    return dati;
   } catch (e) {
+    DIAGNOSTICA.wikidata = e.name === 'AbortError' ? 'timeout (8 s)' : `errore: ${e.message}`;
     return null;
   } finally {
     clearTimeout(timer);
@@ -187,6 +201,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
   const [minY, maxY] = ERA_RANGES[eraFilter] || ERA_RANGES.all;
   const selectedQueries = shuffleArray(pool).slice(0, 10);
   const liveMovies = [];
+  Object.assign(DIAGNOSTICA, { wikidata: 'non provato', itunesRisposte: 0, live: 0, enrichTentati: 0, enrichOk: 0, motivi: {} });
   const seenKeys = new Set();
   // Il telefono sa già di essere offline: inutile aspettare le ricerche
   if (navigator.onLine === false) return { movies: liveMovies, reachable: false };
@@ -202,6 +217,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
       const results = await fetchITunesJsonp(q, country, 'movie', 'movie', 25);
       if (!results) return;
       reachable = true;
+      DIAGNOSTICA.itunesRisposte++;
 
       results.forEach(item => {
         if (item.kind !== 'feature-movie' || !item.artworkUrl100 || !item.releaseDate || !item.trackName || !item.trackId) return;
@@ -266,6 +282,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
     });
   }
 
+  DIAGNOSTICA.live = liveMovies.length;
   return { movies: liveMovies, reachable };
 }
 
@@ -366,8 +383,9 @@ async function fetchWikidataFilmInfo(movie) {
       const best = scored[0];
       // Accetta solo se il regista coincide, oppure (in assenza di regista) se l'anno è quasi identico
       if (best.directorMatch || (best.yearDiff <= 1 && !movie.director)) return best;
-    } catch (e) {}
+    } catch (e) { registraMotivo('errore di rete con Wikidata'); }
   }
+  registraMotivo('Wikidata: nessuna scheda con titolo e regia coincidenti');
   return null;
 }
 
@@ -437,7 +455,7 @@ async function doEnrichLiveMovie(movie) {
   if (!movie.plot) movie.plot = await fetchItalianWikiPlot(wd.itwiki);
 
   // L'anno verificato deve rientrare ancora nella categoria scelta
-  if (!eraMatches(movie, gameState.eraFilter)) return false;
+  if (!eraMatches(movie, gameState.eraFilter)) { registraMotivo('anno fuori dall\'epoca'); return false; }
 
   movie.plot = sanitizePlot(movie.plot, movie);
   return true;
@@ -864,6 +882,9 @@ async function drawNextMovie() {
     if (liveAttempts >= 4) continue;
     liveAttempts++;
     const ok = await enrichLiveMovie(movie);
+    DIAGNOSTICA.enrichTentati++;
+    if (ok) DIAGNOSTICA.enrichOk++;
+    if (DIAGNOSTICA.enrichTentati === 4) showToast(riepilogoDiagnostica(), 'info');
     if (ok && !moviesInPlayKeys().has(movieKey(movie))) return movie;
   }
   const inPlay = moviesInPlayKeys();
@@ -905,6 +926,8 @@ async function buildPoolAndDeck(eraFilter, excludeKeys = new Set()) {
     mergedMap.set(k, m);
   });
   gameState.pool = Array.from(mergedMap.values());
+  console.info('Pellicola diagnostica', { ...DIAGNOSTICA });
+  showToast(riepilogoDiagnostica(), 'info');
 
   const available = gameState.pool.filter(m => !excludeKeys.has(movieKey(m)));
   const { nuovi: unseen, visti: seen } = dividiPerVisti(available);
