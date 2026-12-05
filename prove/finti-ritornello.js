@@ -35,7 +35,7 @@ CATALOGO.push(brano(6101, 'Lamborghini', 'Guè Pequeno', 2017, { primaryGenreNam
 CATALOGO.push(brano(6300, 'Canzone Web', 'Gruppo Web', 2008, { primaryGenreName: 'Pop' }));
 // Wikidata finto: singoli per anno (la query contiene l'anno richiesto); "Canzone Web" è italiana
 const CANZONI_WIKIDATA = [{ titolo: 'Canzone Web', personaLabel: 'Gruppo Web', ita: 'true' }, { titolo: 'Wannabe', personaLabel: 'Spice Girls', ita: 'false' }];
-const wikidata = { richieste: 0, anni: [], fallisce: false };
+const wikidata = { richieste: 0, intervalli: [], fallisce: false }; // intervalli: [primo anno, ultimo anno] della query
 function jsonp(route, data) {
   const cb = new URL(route.request().url()).searchParams.get('callback');
   return route.fulfill({ status: 200, contentType: 'text/javascript', body: `${cb}(${JSON.stringify(data)});` });
@@ -63,8 +63,8 @@ module.exports = { stato, CATALOGO, wikidata, async finti(context) {
     if (!stato.rete || wikidata.fallisce) return route.abort();
     wikidata.richieste++;
     const q = new URL(route.request().url()).searchParams.get('query') || '';
-    const anno = Number((q.match(/"(\d{4})-01-01/) || [])[1]);
-    wikidata.anni.push(anno);
+    const date = [...q.matchAll(/"(\d{4})-01-01/g)].map(m => Number(m[1]));
+    wikidata.intervalli.push([date[0], date[1] - 1]); // la seconda data è l'anno dopo l'ultimo
     const bindings = CANZONI_WIKIDATA.map(c => ({ titolo: { value: c.titolo }, personaLabel: { value: c.personaLabel }, ita: { value: c.ita } }));
     return route.fulfill({ status: 200, contentType: 'application/sparql-results+json', headers: CORS, body: JSON.stringify({ results: { bindings } }) });
   });

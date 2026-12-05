@@ -246,32 +246,32 @@
 
     // Brani del catalogo iTunes per la categoria scelta, oppure null se iTunes non risponde
     /* ================= CANZONI DA WIKIDATA (categorie "Nati negli anni") ================= */
-    // All'inizio della partita si chiede a Wikidata un campione di singoli nella finestra della categoria
-    // (anni a caso, solo canzoni con parecchie voci su Wikipedia). Ogni canzone poi si cerca su iTunes.
+    // All'inizio della partita si chiede a Wikidata una sola volta i singoli di tutta la finestra della categoria
+    // (solo canzoni con parecchie voci su Wikipedia, fino a 300). Da lì si scelgono a caso 15 canzoni, che si cercano su iTunes.
     // Le risposte di Wikidata servono solo come termini di ricerca: i brani che arrivano al gioco sono quelli di iTunes.
     const FINESTRE_WEB = { nati70: [1984, 2004], nati80: [1994, 2014], nati90: [2004, 2024] };
-    const CANZONI_WEB = 15; // quante canzoni di Wikidata chiedere a iTunes per partita
-    const ANNI_WEB = 3;     // da quanti anni a caso si prende il campione
+    const CANZONI_WEB = 15;  // quante canzoni scelte a caso si cercano su iTunes per partita
+    const LIMITE_WEB = 300;  // righe massime che Wikidata restituisce per la finestra
     const WIKIDATA_MS = 8000;
 
-    // Query: singoli (Q134556) con un interprete e una data d'uscita nell'anno, con almeno 8 voci su Wikipedia
-    function queryWikidata(anno) {
+    // Query: singoli (Q134556) con un interprete e una data d'uscita nella finestra, con almeno 8 voci su Wikipedia
+    function queryWikidata(da, a) {
         return `SELECT ?titolo ?personaLabel ?ita WHERE {
   ?brano wdt:P31 wd:Q134556 ; wdt:P175 ?persona ; wdt:P577 ?data ;
          wikibase:sitelinks ?voci ; rdfs:label ?titolo .
-  FILTER(?data >= "${anno}-01-01T00:00:00Z"^^xsd:dateTime && ?data < "${anno + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+  FILTER(?data >= "${da}-01-01T00:00:00Z"^^xsd:dateTime && ?data < "${a + 1}-01-01T00:00:00Z"^^xsd:dateTime)
   FILTER(?voci >= 8 && (LANG(?titolo) = "it" || LANG(?titolo) = "en"))
   BIND(EXISTS { ?persona wdt:P495 wd:Q38 } AS ?ita)
   SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". }
-} LIMIT 80`;
+} LIMIT ${LIMITE_WEB}`;
     }
 
-    // Una richiesta a Wikidata per un anno: righe { titolo, artista, ita }, oppure [] se non risponde
-    async function interrogaWikidata(anno) {
+    // Una richiesta a Wikidata per la finestra: righe { titolo, artista, ita }, oppure [] se non risponde
+    async function interrogaWikidata(da, a) {
         const controllo = new AbortController();
         const tempo = setTimeout(() => controllo.abort(), WIKIDATA_MS);
         try {
-            const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(queryWikidata(anno))}`;
+            const url = `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(queryWikidata(da, a))}`;
             const risposta = await fetch(url, { signal: controllo.signal });
             if (!risposta.ok) return [];
             const dati = await risposta.json();
@@ -287,13 +287,12 @@
         }
     }
 
-    // Un campione di canzoni della categoria, scelte a caso tra quelle degli anni estratti; [] se la categoria non è questa
+    // Un campione di canzoni della categoria, scelte a caso tra quelle della finestra; [] se la categoria non è questa
     async function cercaCanzoniWeb(categoria) {
         if (!haChiave(FINESTRE_WEB, categoria) || senzaRete()) return [];
         const [da, a] = FINESTRE_WEB[categoria];
-        const anni = RG.mescola(Array.from({ length: a - da + 1 }, (_, i) => da + i)).slice(0, ANNI_WEB);
         const trovate = new Map();
-        (await Promise.all(anni.map(interrogaWikidata))).flat().forEach(c => {
+        (await interrogaWikidata(da, a)).forEach(c => {
             const k = chiave({ titolo: c.titolo, artista: c.artista });
             if (!trovate.has(k)) trovate.set(k, c);
         });
