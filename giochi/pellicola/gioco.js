@@ -158,7 +158,10 @@ const PAGINE_MINIME_WIKIDATA = 15;
 
 // Diagnostica dei film online: cosa è arrivato e perché un film non è entrato.
 // Visibile nel toast a inizio partita (riepilogo) e in console (oggetto completo).
-const DIAGNOSTICA = { wikidata: 'non provato', itunesRisposte: 0, live: 0, enrichTentati: 0, enrichOk: 0, motivi: {} };
+function nuovaDiagnostica() {
+  return { wikidata: 'non provato', itunesRisposte: 0, live: 0, enrichTentati: 0, enrichOk: 0, motivi: {} };
+}
+const DIAGNOSTICA = nuovaDiagnostica();
 function registraMotivo(motivo) {
   DIAGNOSTICA.motivi[motivo] = (DIAGNOSTICA.motivi[motivo] || 0) + 1;
 }
@@ -201,8 +204,10 @@ async function fetchLiveMoviesCatalog(eraFilter) {
   const [minY, maxY] = ERA_RANGES[eraFilter] || ERA_RANGES.all;
   const selectedQueries = shuffleArray(pool).slice(0, 10);
   const liveMovies = [];
-  Object.assign(DIAGNOSTICA, { wikidata: 'non provato', itunesRisposte: 0, live: 0, enrichTentati: 0, enrichOk: 0, motivi: {} });
+  Object.assign(DIAGNOSTICA, nuovaDiagnostica());
   const seenKeys = new Set();
+  // Titoli già arrivati da iTunes: Wikidata può avere lo stesso film con un anno diverso (uscita in un altro paese)
+  const titoliItunes = new Set();
   // Il telefono sa già di essere offline: inutile aspettare le ricerche
   if (navigator.onLine === false) return { movies: liveMovies, reachable: false };
   let reachable = false;
@@ -225,9 +230,11 @@ async function fetchLiveMoviesCatalog(eraFilter) {
         if (isNaN(year) || year < minY || year > maxY) return;
 
         const titleClean = cleanITunesTitle(item.trackName);
-        const dedupeKey = `${normalizeTitle(titleClean)}__${year}`;
+        const titoloNorm = normalizeTitle(titleClean);
+        const dedupeKey = `${titoloNorm}__${year}`;
         if (seenKeys.has(dedupeKey)) return;
         seenKeys.add(dedupeKey);
+        titoliItunes.add(titoloNorm);
 
         const rawPlot = (item.longDescription || item.shortDescription || '').trim();
 
@@ -262,7 +269,7 @@ async function fetchLiveMoviesCatalog(eraFilter) {
       if (!/^Q\d+$/.test(qid) || !label || isNaN(year) || year < minY || year > maxY) return;
 
       const dedupeKey = `${normalizeTitle(label)}__${year}`;
-      if (seenKeys.has(dedupeKey)) return;
+      if (seenKeys.has(dedupeKey) || titoliItunes.has(normalizeTitle(label))) return;
       seenKeys.add(dedupeKey);
 
       liveMovies.push({
@@ -344,6 +351,9 @@ async function fetchWikidataFilmInfo(movie) {
       const candidates = [];
 
       for (const id of ids) {
+        // Un film già arrivato da Wikidata va verificato con il suo stesso identificativo (Q…),
+        // altrimenti un corto o un film omonimo con anno vicino prenderebbe regia e trama sbagliate
+        if (movie._wikidataId && id !== movie._wikidataId) continue;
         const e = ent.entities?.[id];
         if (!e || !e.claims) continue;
         const years = wdYears(e.claims);
