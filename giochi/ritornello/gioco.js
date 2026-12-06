@@ -362,8 +362,8 @@
     // Testo sotto il pulsante di ascolto quando l'anteprima non c'è (ancora)
     function notaSenzaAnteprima(brano) {
         if (senzaRete()) return 'Senza connessione non si può ascoltare il brano.';
-        if (itunesMuto) return 'iTunes non risponde adesso: tocca "Riprova".';
         if (nonTrovate.has(chiave(brano))) return 'Anteprima non trovata nel catalogo online.';
+        if (itunesMuto) return 'iTunes non risponde adesso: tocca "Riprova".';
         return 'Cerco l\'anteprima…';
     }
     // Il tasto "Riprova" compare solo quando iTunes non ha risposto (e il telefono è online)
@@ -449,7 +449,7 @@
             stato.usati = [];
             preparaMazzo();
             RG.toast('Brani finiti: si ricomincia dal mazzo intero.', 'info');
-            i = indiceLibero();
+            i = mazzo.length - 1; // dopo il reset nessun artista è ancora uscito: il primo del fondo va bene
         }
         const brano = i === -1 ? { ...(RISERVA.find(filtroCategoria()) || RISERVA[0]) } : mazzo.splice(i, 1)[0];
         stato.usati.push(chiave(brano));
@@ -579,8 +579,7 @@
         pulsante.textContent = !audio.paused && audio.dataset.url === b.anteprima ? 'Ferma' : `Ascolta ${SECONDI_RIPASSO} secondi in cuffia`;
         const nota = $('ripasso-nota');
         nota.textContent = b.anteprima ? 'Abbassa il volume o usa le cuffie: gli altri non devono sentire.' : notaSenzaAnteprima(b);
-        if (puoiRiprovare(b)) pulsante.disabled = false;
-        if (puoiRiprovare(b)) pulsante.textContent = 'Riprova';
+        if (puoiRiprovare(b)) { pulsante.disabled = false; pulsante.textContent = 'Riprova'; }
     }
 
     $('mostra-brano').addEventListener('click', mostraSegreto);

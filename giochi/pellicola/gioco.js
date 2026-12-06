@@ -68,10 +68,15 @@ function stripArticles(s) {
 // Chiave del film per storico e doppioni. Per i film live conta l'anno del catalogo iTunes
 // (_annoCatalogo): l'anno verificato su Wikidata (movie.year) arriva dopo e può essere diverso,
 // e una chiave che cambia farebbe rientrare nel mazzo un film già giocato.
-function movieKey(movie) {
-  const anno = movie._annoCatalogo ?? movie.year;
+function movieKey(movie, anno = movie._annoCatalogo ?? movie.year) {
   return `${normalizeTitle(movie.originalTitle)}__${anno}`;
 }
+// Le chiavi con cui un film risulta già giocato: quella attuale e quella vecchia (anno verificato su Wikidata,
+// come nelle versioni precedenti), così lo storico salvato prima non si perde.
+function movieKeys(movie) {
+  return [...new Set([movieKey(movie), movieKey(movie, movie.year)])];
+}
+const eGiocato = (giocati, movie) => movieKeys(movie).some(k => giocati.has(k));
 
 const shuffleArray = RG.mescola;
 
@@ -109,8 +114,8 @@ function getPlayedMoviesHistory() {
 function markMovieAsPlayed(movie) {
   if (!movie) return;
   const set = getPlayedMoviesHistory();
-  set.add(movieKey(movie));
-  ARCHIVIO.scrivi('film-giocati', Array.from(set).slice(-600));
+  movieKeys(movie).forEach(k => set.add(k));
+  ARCHIVIO.scrivi('film-giocati', Array.from(set).slice(-1200));
 }
 
 /**
@@ -855,10 +860,9 @@ function moviesInPlayKeys(players = gameState.players) {
 // pop() pesca per ultimi, quindi escono prima quelli mai visti.
 function dividiPerVisti(lista) {
   const giocati = getPlayedMoviesHistory();
-  return {
-    nuovi: lista.filter(m => !giocati.has(movieKey(m))),
-    visti: lista.filter(m => giocati.has(movieKey(m)))
-  };
+  const nuovi = [], visti = [];
+  lista.forEach(m => (eGiocato(giocati, m) ? visti : nuovi).push(m));
+  return { nuovi, visti };
 }
 
 function refillDeck() {
