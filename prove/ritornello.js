@@ -37,9 +37,9 @@ const MODO = process.argv[2] || 'online'; // online | offline
       ok(s0.squadre.length === 2 && await page.evaluate(() => RITORNELLO.mazzo().length + 1 === RITORNELLO.inclusi('italiane-moderne') && RITORNELLO.mazzo().length > 10), 'offline: mazzo con tutti i brani inclusi della categoria');
       ok(await page.evaluate(() => [RITORNELLO.stato.brano, ...RITORNELLO.mazzo()].every(b => b.gruppo === 'it' && b.anno >= new Date().getFullYear() - 9)), '"Italiane moderne": solo brani italiani degli ultimi 10 anni, senza rap');
       await page.click('#mostra-brano'); await fase('segreto');
-      ok(await page.isDisabled('#ripassa') && (await page.textContent('#ripasso-nota')).includes('Senza connessione'), 'offline: niente ripasso in cuffia, con la spiegazione');
+      ok(!(await page.isDisabled('#ripassa')) && (await page.textContent('#ripassa')).includes('Riprova') && (await page.textContent('#ripasso-nota')).includes('iTunes non risponde'), 'offline (iTunes non risponde): il ripasso propone "Riprova", con la spiegazione');
       await page.click('#via'); await fase('canta'); await page.click('#indovinato'); await fase('svela');
-      ok(await page.isDisabled('#ascolta') && (await page.textContent('#lettore-nota')).includes('Senza connessione'), 'offline: allo svelamento niente ascolto, con la spiegazione');
+      ok(!(await page.isDisabled('#ascolta')) && (await page.textContent('#ascolta')).includes('Riprova') && (await page.textContent('#lettore-nota')).includes('iTunes non risponde'), 'offline (iTunes non risponde): allo svelamento "Riprova", con la spiegazione');
       await page.click('[data-esito="titolo"]');
       ok((await st()).squadre[0].punti === 2, 'offline: si gioca e si assegnano i punti');
       await page.screenshot({ path: SHOTS + 'ritornello-offline-2-svela.png', fullPage: true });
