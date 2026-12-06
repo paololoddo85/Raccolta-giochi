@@ -185,8 +185,8 @@
     // il telefono sa già di essere offline (senza aspettare una risposta che non arriverà)
     const senzaRete = () => navigator.onLine === false;
 
-    function cercaItunes(termine, paese, limite) {
-        return jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(termine)}&country=${paese}&media=music&entity=song&limit=${limite}`);
+    function cercaItunes(termine, paese, limite, ms) {
+        return jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(termine)}&country=${paese}&media=music&entity=song&limit=${limite}`, ms);
     }
 
     function regexParole(parole) {
@@ -361,16 +361,20 @@
 
     // Testo sotto il pulsante di ascolto quando l'anteprima non c'è (ancora)
     function notaSenzaAnteprima(brano) {
-        if (senzaRete() || itunesMuto) return 'Senza connessione non si può ascoltare il brano.';
+        if (senzaRete()) return 'Senza connessione non si può ascoltare il brano.';
+        if (itunesMuto) return 'iTunes non risponde adesso: tocca "Riprova".';
         if (nonTrovate.has(chiave(brano))) return 'Anteprima non trovata nel catalogo online.';
         return 'Cerco l\'anteprima…';
     }
+    // Il tasto "Riprova" compare solo quando iTunes non ha risposto (e il telefono è online)
+    const puoiRiprovare = (brano) => !!brano && !brano.anteprima && !senzaRete() && itunesMuto && !nonTrovate.has(chiave(brano));
     function trovaAnteprima(brano) {
         if (!brano || brano.anteprima || senzaRete()) return Promise.resolve(brano);
         const k = chiave(brano);
         if (!ricercheAnteprima.has(k)) {
             const ricerca = (async () => {
-                const risultati = await cercaItunes(`${brano.titolo} ${brano.artista.replace(/\(.*?\)/g, '')}`, 'IT', 10);
+                // una sola ricerca: più tempo di quello delle ricerche in parallelo, che su rete mobile può essere lento
+                const risultati = await cercaItunes(`${brano.titolo} ${brano.artista.replace(/\(.*?\)/g, '')}`, 'IT', 10, 15000);
                 if (!risultati) return null;
                 const titolo = normalizza(brano.titolo);
                 const artista = artistaPrincipale(brano.artista);
@@ -575,11 +579,14 @@
         pulsante.textContent = !audio.paused && audio.dataset.url === b.anteprima ? 'Ferma' : `Ascolta ${SECONDI_RIPASSO} secondi in cuffia`;
         const nota = $('ripasso-nota');
         nota.textContent = b.anteprima ? 'Abbassa il volume o usa le cuffie: gli altri non devono sentire.' : notaSenzaAnteprima(b);
+        if (puoiRiprovare(b)) pulsante.disabled = false;
+        if (puoiRiprovare(b)) pulsante.textContent = 'Riprova';
     }
 
     $('mostra-brano').addEventListener('click', mostraSegreto);
 
     $('ripassa').addEventListener('click', () => {
+        if (!stato.brano.anteprima) { riprovaAnteprima(); return; }
         if (!audio.paused) { fermaAudio(); disegnaRipasso(); return; }
         suona(true);
         clearTimeout(fineRipasso);
@@ -743,8 +750,8 @@
         const nostro = audio.dataset.url && audio.dataset.url === b.anteprima;
         const suonando = nostro && !audio.paused;
         const tasto = $('ascolta');
-        tasto.disabled = !b.anteprima;
-        tasto.textContent = suonando ? 'Pausa' : (nostro && audio.currentTime > 0 && !audio.ended ? 'Continua' : 'Ascolta');
+        tasto.disabled = !b.anteprima && !puoiRiprovare(b);
+        tasto.textContent = suonando ? 'Pausa' : (nostro && audio.currentTime > 0 && !audio.ended ? 'Continua' : (puoiRiprovare(b) ? 'Riprova' : 'Ascolta'));
         $('lettore').classList.toggle('is-suona', suonando);
         if (!nostro) $('lettore-avanzamento').style.width = '0%';
         const nota = $('lettore-nota');
@@ -755,9 +762,26 @@
 
     $('ascolta').addEventListener('click', () => {
         clearTimeout(fineRipasso);
+        if (!stato.brano.anteprima) { riprovaAnteprima(); return; }
         if (!audio.paused) audio.pause();
         else suona(false);
     });
+
+    // Cerca di nuovo l'anteprima del brano (dopo "iTunes non risponde")
+    function riprovaAnteprima() {
+        const brano = stato.brano;
+        if (!puoiRiprovare(brano)) return;
+        ricercheAnteprima.delete(chiave(brano));
+        trovaAnteprima(brano).then(() => {
+            if (stato.brano !== brano) return;
+            disegnaCarta(stato.fase === 'svela' ? 'svela' : 'segreto', brano);
+            disegnaRipasso();
+            disegnaLettore();
+            salva();
+        });
+        disegnaRipasso();
+        disegnaLettore();
+    }
 
     function disegnaSvela() {
         const b = stato.brano;
