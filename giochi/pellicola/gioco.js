@@ -492,6 +492,7 @@ const gameState = {
   currentMovie: null,
   currentPosterUrl: null,
   unlockedClues: { director: false, cast: false, plot: false },
+  extraSharp: false, // nitidezza massima comprata nel turno (3 ★, dopo i tre indizi)
   isTurnResolved: false,
   roundNumber: 1,
   turnToken: 0,
@@ -714,20 +715,22 @@ function fetchOfficialMoviePoster(movie) {
  * ============================================================================
  * PIXELATURA PROGRESSIVA SU <CANVAS> (o fallback CSS sfocato con griglia)
  * Si parte da 14x20; ogni indizio scoperto aumenta la nitidezza di un livello.
- * Anche all'ultimo livello (21x30) la locandina resta pixelata: non si
- * rivela mai del tutto prima del piazzamento.
+ * Dopo i tre indizi, con altre 3 ★, un ultimo livello (25x36) rende la
+ * locandina ancora più nitida. Anche all'ultimo livello la locandina resta
+ * pixelata: non si rivela mai del tutto prima del piazzamento.
  * ============================================================================
  */
 const PIXEL_LEVELS = [
   { cols: 14, rows: 20 }, // nessun indizio
   { cols: 16, rows: 23 }, // 1 indizio
   { cols: 18, rows: 26 }, // 2 indizi
-  { cols: 21, rows: 30 }  // 3 indizi: massimo, titoli ancora illeggibili
+  { cols: 21, rows: 30 }, // 3 indizi
+  { cols: 25, rows: 36 }  // 3 indizi + nitidezza massima (3 ★): titoli ancora illeggibili
 ];
 
 function currentPixelLevel() {
   const unlocked = Object.values(gameState.unlockedClues).filter(Boolean).length;
-  return Math.min(unlocked, PIXEL_LEVELS.length - 1);
+  return Math.min(unlocked + (gameState.extraSharp ? 1 : 0), PIXEL_LEVELS.length - 1);
 }
 
 function updatePosterCaption() {
@@ -1036,7 +1039,7 @@ function setClueButtonsState(movie) {
     cast: !!(movie && movie.cast),
     plot: !!(movie && movie.plot)
   };
-  document.querySelectorAll('.clue-btn').forEach(btn => {
+  document.querySelectorAll('.clue-btn[data-clue]').forEach(btn => {
     const type = btn.dataset.clue;
     const sub = document.getElementById(`clue-${type}-sub`);
     const ok = !!movie && available[type];
@@ -1045,6 +1048,7 @@ function setClueButtonsState(movie) {
     btn.textContent = `Scopri −${btn.dataset.cost} ★`;
     if (sub) sub.textContent = movie && !available[type] ? 'Non disponibile' : CLUE_SUBTITLES[type];
   });
+  aggiornaNitidezzaExtra(movie);
 }
 
 // resume: { movie, unlockedClues, guess } per riprendere un turno già iniziato
@@ -1057,6 +1061,7 @@ async function loadNextTurn(resume = null) {
   gameState.currentPosterData = null;
   gameState.isTurnResolved = false;
   gameState.unlockedClues = { director: false, cast: false, plot: false };
+  gameState.extraSharp = !!(resume && resume.extraSharp);
 
   const activePlayer = gameState.players[gameState.currentPlayerIndex];
 
@@ -1106,6 +1111,7 @@ async function loadNextTurn(resume = null) {
     Object.entries(resume.unlockedClues || {}).forEach(([type, on]) => { if (on) showClue(type, movie); });
     document.getElementById('guess-title-input').value = resume.guess || '';
   }
+  aggiornaNitidezzaExtra(movie);
   renderTimeline(); // abilita gli slot
   updateUndoButtons();
   saveGame();
@@ -1143,7 +1149,7 @@ async function loadNextTurn(resume = null) {
  * INDIZI A PUNTI (10 ★ INIZIALI)
  * ============================================================================
  */
-document.querySelectorAll('.clue-btn').forEach(btn => {
+document.querySelectorAll('.clue-btn[data-clue]').forEach(btn => {
   btn.addEventListener('click', () => {
     const movie = gameState.currentMovie;
     if (!movie || gameState.isTurnResolved) return;
@@ -1159,12 +1165,59 @@ document.querySelectorAll('.clue-btn').forEach(btn => {
 
     activePlayer.stars -= cost;
     showClue(clueType, movie, true);
+    aggiornaNitidezzaExtra(movie);
     // Comprato un indizio, il turno precedente non si può più annullare
     gameState.lastTurnUndo = null;
     updateUndoButtons();
     renderScoreboard();
     saveGame();
   });
+});
+
+// Nitidezza massima: si compra solo dopo i tre indizi, una volta per turno
+const TIPI_INDIZIO = ['director', 'cast', 'plot'];
+
+function aggiornaNitidezzaExtra(movie) {
+  const btn = document.getElementById('sharp-btn');
+  const sub = document.getElementById('sharp-sub');
+  const tuttiIndizi = TIPI_INDIZIO.every(t => gameState.unlockedClues[t]);
+  if (gameState.extraSharp) {
+    btn.disabled = true;
+    btn.classList.add('is-unlocked');
+    btn.textContent = 'Attiva';
+    sub.textContent = 'Locandina alla nitidezza massima';
+    return;
+  }
+  btn.classList.remove('is-unlocked');
+  btn.textContent = `Scopri −${btn.dataset.cost} ★`;
+  btn.disabled = !(movie && tuttiIndizi && !gameState.isTurnResolved);
+  sub.textContent = 'Dopo i tre indizi, un ultimo passo di nitidezza';
+}
+
+document.getElementById('sharp-btn').addEventListener('click', () => {
+  const movie = gameState.currentMovie;
+  if (!movie || gameState.isTurnResolved || gameState.extraSharp) return;
+  if (!TIPI_INDIZIO.every(t => gameState.unlockedClues[t])) return;
+  const activePlayer = gameState.players[gameState.currentPlayerIndex];
+  const cost = parseInt(document.getElementById('sharp-btn').dataset.cost, 10);
+  if (activePlayer.stars < cost) {
+    showToast(`Punti Indizio insufficienti! Servono ${cost} ★.`, 'error');
+    return;
+  }
+
+  activePlayer.stars -= cost;
+  gameState.extraSharp = true;
+  // Comprata la nitidezza, il turno precedente non si può più annullare
+  gameState.lastTurnUndo = null;
+  updateUndoButtons();
+  document.getElementById('active-stars-display').textContent = `${activePlayer.stars} ★`;
+  aggiornaNitidezzaExtra(movie);
+  if (gameState.currentPosterData) {
+    renderPixelatedPoster(gameState.currentPosterData, true);
+    updatePosterCaption();
+  }
+  renderScoreboard();
+  saveGame();
 });
 
 // Mostra un indizio già pagato (anche quando si riprende un turno)
@@ -1339,6 +1392,7 @@ function handleTimelinePlacement(slotIndex) {
     roundNumber: gameState.roundNumber,
     movie: cleanMovie(movie),
     unlockedClues: { ...gameState.unlockedClues },
+    extraSharp: gameState.extraSharp,
     guess: document.getElementById('guess-title-input').value
   };
   gameState.isTurnResolved = true;
@@ -1560,6 +1614,7 @@ function saveGame() {
     turn: movie ? {
       movie: cleanMovie(movie),
       unlockedClues: { ...gameState.unlockedClues },
+      extraSharp: gameState.extraSharp,
       resolved: gameState.isTurnResolved,
       guess: document.getElementById('guess-title-input').value
     } : null,
@@ -1627,7 +1682,7 @@ async function resumeSavedGame() {
   showToast(`Partita ripresa: tocca a ${gameState.players[gameState.currentPlayerIndex].name}`, 'success');
 
   if (g.turn && g.turn.movie && !g.turn.resolved) {
-    loadNextTurn({ movie: g.turn.movie, unlockedClues: g.turn.unlockedClues, guess: g.turn.guess });
+    loadNextTurn({ movie: g.turn.movie, unlockedClues: g.turn.unlockedClues, extraSharp: g.turn.extraSharp, guess: g.turn.guess });
   } else if (g.turn && g.turn.resolved) {
     goToNextTurn(); // il piazzamento era già registrato: si passa al turno successivo
   } else {
@@ -1675,7 +1730,7 @@ function applyUndo(u) {
   document.getElementById('game-screen').classList.remove('hidden');
   document.getElementById('setup-screen').classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  loadNextTurn({ movie: u.movie, unlockedClues: u.unlockedClues, guess: u.guess });
+  loadNextTurn({ movie: u.movie, unlockedClues: u.unlockedClues, extraSharp: u.extraSharp, guess: u.guess });
   showToast('Turno annullato: piazza di nuovo il film.', 'info');
 }
 
