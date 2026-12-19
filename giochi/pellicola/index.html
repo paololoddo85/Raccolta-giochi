@@ -33,7 +33,7 @@
       <div class="rules">
         <p>Ognuno parte con <strong>un film già scoperto</strong> nella propria pellicola e <strong>10 ★</strong>.</p>
         <p>A ogni turno inserisci il film misterioso nel punto giusto della tua pellicola: <strong>+2 ★</strong> se è giusto, <strong>−2 ★</strong> se è sbagliato e la carta viene scartata.</p>
-        <p>Puoi spendere stelle per scoprire regista (1 ★), cast (2 ★) o trama (2 ★): ogni indizio rende la locandina un po' più nitida. Se scrivi anche il titolo giusto guadagni <strong>+3 ★</strong>.</p>
+        <p>Puoi spendere stelle per scoprire regista (1 ★), cast (2 ★) o trama (2 ★): ogni indizio rende la locandina un po' più nitida. Dopo i tre indizi, con altre <strong>3 ★</strong> la locandina diventa ancora più nitida. Se scrivi anche il titolo giusto guadagni <strong>+3 ★</strong>.</p>
         <p>Vince chi completa per primo la pellicola.</p>
       </div>
     </header>
@@ -154,6 +154,10 @@
             <div class="clue-row">
               <div><h3>Trama</h3><p id="clue-plot-sub">Sinossi breve</p></div>
               <button id="clue-plot-btn" type="button" data-clue="plot" data-cost="2" class="clue-btn">Scopri −2 ★</button>
+            </div>
+            <div class="clue-row">
+              <div><h3>Nitidezza massima</h3><p id="sharp-sub">Dopo i tre indizi, un ultimo passo di nitidezza</p></div>
+              <button id="sharp-btn" type="button" data-cost="3" class="clue-btn" disabled>Scopri −3 ★</button>
             </div>
           </div>
 

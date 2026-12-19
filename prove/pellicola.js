@@ -3,7 +3,7 @@ const { finti, conteggio, jsonp } = require('./finti-pellicola');
 const MODO = process.argv[2] || 'offline'; // offline | online
 (async () => {
   const { browser, page, errori } = await apri({ finti: MODO === 'online' ? finti : null });
-  const stato = () => page.evaluate(() => ({ p: gameState.players.map(p => ({ n: p.name, s: p.stars, t: p.timeline.length })), cur: gameState.currentPlayerIndex, film: gameState.currentMovie && gameState.currentMovie.itTitle, risolto: gameState.isTurnResolved, indizi: { ...gameState.unlockedClues } }));
+  const stato = () => page.evaluate(() => ({ p: gameState.players.map(p => ({ n: p.name, s: p.stars, t: p.timeline.length })), cur: gameState.currentPlayerIndex, film: gameState.currentMovie && gameState.currentMovie.itTitle, risolto: gameState.isTurnResolved, indizi: { ...gameState.unlockedClues }, nitidezza: gameState.extraSharp }));
   const filmPronto = () => page.waitForFunction(() => gameState.currentMovie && !gameState.isTurnResolved, null, { timeout: 30000 });
   const togliToast = () => page.evaluate(() => document.querySelectorAll('.rg-toast').forEach(t => t.remove()));
   const pronto = async () => { if (await page.isVisible('#handoff-modal')) await page.click('#handoff-ready-btn'); };
@@ -117,20 +117,36 @@ const MODO = process.argv[2] || 'offline'; // offline | online
     ok(dopo.film === prima.film && dopo.p[0].s === 9 && dopo.indizi.director && await page.isVisible('#revealed-director-card'), 'ripresa dopo il ricaricamento: stesso film, stesso indizio, stesse stelle');
     ok(await page.inputValue('#guess-title-input') === 'prova titolo', 'ripresa: anche il titolo scritto resta');
 
-    // piazzamento sbagliato → annulla dal risultato
+    // nitidezza massima: solo dopo i tre indizi, 3 ★ in più, poi resta anche dopo il ricaricamento
+    ok(await page.isDisabled('#sharp-btn'), 'nitidezza massima non si compra prima dei tre indizi');
+    await page.click('#clue-cast-btn');
+    await page.click('#clue-plot-btn');
+    ok(!(await page.isDisabled('#sharp-btn')) && (await stato()).p[0].s === 5, 'con i tre indizi la nitidezza massima si compra (stelle 5)');
+    await page.click('#sharp-btn');
+    const conSharp = await stato();
+    ok(conSharp.nitidezza && conSharp.p[0].s === 2, 'nitidezza massima comprata: −3 ★ (stelle 2)');
+    ok(await page.textContent('#poster-caption-text') === 'Nitidezza 5 di 5', 'didascalia: "Nitidezza 5 di 5"');
+    ok(await page.isDisabled('#sharp-btn') && (await page.textContent('#sharp-btn')) === 'Attiva', 'il pulsante resta "Attiva" e non si compra due volte');
+    await page.screenshot({ path: SHOTS + `pellicola-${MODO}-2b-nitidezza-massima.png`, fullPage: true });
+    await page.reload();
+    await filmPronto();
+    await page.waitForFunction(() => document.getElementById('poster-caption-text').textContent === 'Nitidezza 5 di 5', null, { timeout: 20000 });
+    ok((await stato()).nitidezza && (await stato()).p[0].s === 2, 'ricaricando la nitidezza massima resta comprata, stelle invariate');
+
+    // piazzamento sbagliato → annulla dal risultato (la nitidezza massima torna com'era)
     await page.fill('#guess-title-input', '');
     const sbagliato = await piazza(false);
     if (sbagliato) {
       const s1 = await stato();
-      ok(s1.p[0].s === 7 && s1.p[0].t === 1, 'posizione sbagliata: −2 ★, carta scartata');
+      ok(s1.p[0].s === 0 && s1.p[0].t === 1, 'posizione sbagliata: −2 ★ (fino a zero), carta scartata');
       await page.click('.result-actions .undo-turn-btn');
       await page.click('#rg-conferma [data-risposta="si"]');
       await filmPronto();
       const s2 = await stato();
-      ok(s2.film === prima.film && s2.p[0].s === 9 && s2.indizi.director, 'annulla dal risultato: stesso film da ripiazzare, stelle tornate a 9');
+      ok(s2.film === prima.film && s2.p[0].s === 2 && s2.indizi.director && s2.nitidezza, 'annulla dal risultato: stesso film da ripiazzare, stelle e nitidezza massima come prima');
     }
     await piazza(true);
-    ok((await stato()).p[0].t === 2 && (await stato()).p[0].s === 11, 'posizione giusta: +2 ★ e film nella pellicola');
+    ok((await stato()).p[0].t === 2 && (await stato()).p[0].s === 4, 'posizione giusta: +2 ★ e film nella pellicola');
     await page.screenshot({ path: SHOTS + `pellicola-${MODO}-4-risultato.png`, fullPage: true });
 
     // turno dopo → annulla all'inizio del turno successivo
